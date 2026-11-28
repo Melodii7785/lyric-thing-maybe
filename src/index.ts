@@ -143,7 +143,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     authorize.search = new URLSearchParams({
       response_type: "code", client_id: env.CLIENT_ID,
       redirect_uri: env.SPOTIFY_REDIRECT_URI,
-      scope: "user-read-private user-read-playback-state user-read-currently-playing user-modify-playback-state playlist-read-private playlist-read-collaborative", state,
+      scope: "user-read-private user-read-playback-state user-read-currently-playing user-modify-playback-state playlist-read-private playlist-read-collaborative user-library-read user-library-modify", state,
     }).toString();
     return Response.redirect(authorize.toString(), 302);
   }
@@ -285,6 +285,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       shuffle: { method: "PUT", endpoint: "/me/player/shuffle" },
       repeat: { method: "PUT", endpoint: "/me/player/repeat" },
       seek: { method: "PUT", endpoint: "/me/player/seek" },
+      volume: { method: "PUT", endpoint: "/me/player/volume" },
     };
     const command = allowed[action];
     if (!command) return json({ error: "unsupported_player_action" }, 404);
@@ -318,6 +319,11 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if (!Number.isFinite(position) || position < 0) return json({ error: "invalid_seek_position" }, 400);
       apiUrl.searchParams.set("position_ms", String(Math.floor(position)));
       if (typeof body.device_id === "string" && body.device_id) apiUrl.searchParams.set("device_id", body.device_id);
+    } else if (action === "volume") {
+      const volume = Number(body.volume_percent);
+      if (!Number.isFinite(volume) || volume < 0 || volume > 100) return json({ error: "invalid_volume" }, 400);
+      apiUrl.searchParams.set("volume_percent", String(Math.round(volume)));
+      if (typeof body.device_id === "string" && body.device_id) apiUrl.searchParams.set("device_id", body.device_id);
     } else if (["play", "pause", "next", "previous"].includes(action) && typeof body.device_id === "string" && body.device_id) {
       apiUrl.searchParams.set("device_id", body.device_id);
     }
@@ -334,6 +340,32 @@ async function handle(request: Request, env: Env): Promise<Response> {
       ...spotifyUpstreamDiagnostics(command.endpoint, response),
     }, 502);
     return json({ ok: true });
+  }
+  if (path === "/api/spotify/library" && ["GET", "PUT", "DELETE"].includes(request.method)) {
+    let session = await getSession(request, env);
+    if (!session) return json({ error: "not_connected" }, 401);
+    try { session = await refresh(session, env); }
+    catch {
+      await env.DB.prepare("DELETE FROM sessions WHERE session_hash = ?").bind(session.session_hash).run();
+      return json({ error: "spotify_reconnect_required" }, 401);
+    }
+    const uri = url.searchParams.get("uri") || "";
+    if (!/^spotify:track:[A-Za-z0-9]{22}$/.test(uri)) return json({ error: "invalid_track_uri" }, 400);
+    const endpoint = request.method === "GET" ? "/me/library/contains" : "/me/library";
+    const response = await fetch(API_URL + endpoint + "?uris=" + encodeURIComponent(uri), {
+      method: request.method,
+      headers: { authorization: "Bearer " + await decrypt(env, session.access_token_enc), accept: "application/json" },
+    });
+    if (response.status === 401) return json({ error: "spotify_reconnect_required" }, 401);
+    // Sessions created before the library scopes existed get a 403 here and need to log in once more.
+    if (response.status === 403) return json({ error: "library_scope_missing" }, 403);
+    if (response.status === 429) return json({ error: "spotify_rate_limited" }, 429);
+    if (!response.ok) return json({ error: "spotify_library_failed", ...spotifyUpstreamDiagnostics(endpoint, response) }, 502);
+    if (request.method === "GET") {
+      const result = await response.json().catch(() => null) as any;
+      return json({ liked: Array.isArray(result) ? result[0] === true : false });
+    }
+    return json({ ok: true, liked: request.method === "PUT" });
   }
   if (path === "/api/spotify/playback" && request.method === "GET") {
     let session = await getSession(request, env);
