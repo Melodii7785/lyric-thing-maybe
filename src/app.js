@@ -122,6 +122,9 @@ let kawarp = null;
 let kawarpLoading = null;
 let kawarpSourceUrl = '';
 let dynamicBackgroundEnabled = true;
+// Apple's animated covers stream over HLS, which weak PCs struggle with.
+let motionCoversEnabled = true;
+try { motionCoversEnabled = localStorage.getItem('lyricthing.motionCovers') !== '0'; } catch {}
 let ambientImageUrl = '';
 const nowbar = createNowbar({
   $, api,
@@ -379,6 +382,7 @@ async function loadNowbarMotion(fallbackImageUrl=''){
   video.style.display='none';
   $('nowbar-cover').style.display='block';
   void restoreStaticBackground();
+  if(!motionCoversEnabled) return;
 
   try{
     const response=await fetch('/api/apple-motion',{credentials:'same-origin'});
@@ -708,6 +712,16 @@ function setDynamicBackgroundEnabled(enabled){
   button.textContent = 'fancy background: ' + (enabled ? 'on' : 'off');
   button.setAttribute('aria-pressed', String(enabled));
   if(enabled && ambientImageUrl) void setAmbientBackground(ambientImageUrl, true);
+}
+function setMotionCoversEnabled(enabled, remember=true){
+  motionCoversEnabled = enabled;
+  if(remember){ try { localStorage.setItem('lyricthing.motionCovers', enabled ? '1' : '0'); } catch {} }
+  const button = $('motion-covers-toggle');
+  button.textContent = 'fancy motion covers from apple: ' + (enabled ? 'yes' : 'no fuck off');
+  button.setAttribute('aria-pressed', String(enabled));
+  // Re-run the loader for the current track: it tears the video down when off
+  // and fetches the motion cover again when on.
+  if(currentTrackId && !$('nowbar').hidden) void loadNowbarMotion(ambientImageUrl || $('nowbar-cover').getAttribute('src') || '');
 }
 // Tiny Apple-cover experiment: Apple documents JSONP callbacks for cross-site Search API requests.
 function searchAppleCatalog(track, entity, term = [track.title, (track.artists || [])[0], track.album].filter(Boolean).join(' ')){
@@ -1764,6 +1778,8 @@ $('motion-debug-copy').onclick=async()=>{
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape') $('motion-debug-backdrop').classList.remove('open');
 });
+$('motion-covers-toggle').onclick=()=>setMotionCoversEnabled(!motionCoversEnabled);
+setMotionCoversEnabled(motionCoversEnabled,false);
 $('dynamic-background-toggle').onclick=()=>setDynamicBackgroundEnabled(!dynamicBackgroundEnabled);
 $('refresh-fancy-background').onclick=async()=>{
   if(!ambientImageUrl){ say('there is no fancy background to refresh yet. play something first maybe'); return; }
