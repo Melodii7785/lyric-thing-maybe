@@ -14,6 +14,7 @@ import { MotionClock, MOTION_TUNING } from './renderer/kawarp/MotionClock.ts';
 import { TrackMotion } from './renderer/kawarp/TrackMotion.ts';
 import { Rhythm, buildMusicHapticScore } from './renderer/haptics/MusicHapticScore.ts';
 import { pulseToPattern } from './renderer/haptics/VibrationPatterns.ts';
+import { createNowbar } from './nowbar.js';
 
 const $ = id => document.getElementById(id);
 let poller = null;
@@ -122,6 +123,14 @@ let kawarpLoading = null;
 let kawarpSourceUrl = '';
 let dynamicBackgroundEnabled = true;
 let ambientImageUrl = '';
+const nowbar = createNowbar({
+  $, api,
+  selectedDevice: () => $('spotify-device').value || selectedDeviceId || '',
+  seekTo: position => seekToMs(position),
+  click: id => $(id).click(),
+  getPositionMs: () => currentPlaybackSeconds() * 1000,
+  getDurationMs: () => trackDurationMs,
+});
 let nowbarMotionHls = null;
 let ambientRequestId = 0;
 let motionTrack = null;
@@ -1368,7 +1377,7 @@ let queueRefreshInFlight = false;
 let trackDurationMs = 0;
 let seekingProgress = false;
 function formatTime(ms){const s=Math.max(0,Math.floor((Number(ms)||0)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
-function renderProgress(){const bar=$('progress-bar');if(!bar)return;const p=Math.min(trackDurationMs,Math.max(0,currentPlaybackSeconds()*1000));if(!seekingProgress)bar.value=trackDurationMs?String(Math.round(p/trackDurationMs*1000)):'0';bar.disabled=!trackDurationMs;$('progress-current').textContent=formatTime(p);$('progress-duration').textContent=formatTime(trackDurationMs);}
+function renderProgress(){nowbar.tick();const bar=$('progress-bar');if(!bar)return;const p=Math.min(trackDurationMs,Math.max(0,currentPlaybackSeconds()*1000));if(!seekingProgress)bar.value=trackDurationMs?String(Math.round(p/trackDurationMs*1000)):'0';bar.disabled=!trackDurationMs;$('progress-current').textContent=formatTime(p);$('progress-duration').textContent=formatTime(trackDurationMs);}
 function selectedDevice(){
   return $('spotify-device').value || selectedDeviceId || '';
 }
@@ -1401,6 +1410,7 @@ async function loadDevices(){
       || availableDevices.find(device=>device.isActive&&!device.isRestricted)
       || availableDevices.find(device=>device.id&&!device.isRestricted);
     if(preferred){select.value=preferred.id;selectedDeviceId=preferred.id;}
+    nowbar.setDevice(preferred||null);
     status.textContent=preferred
       ? 'found '+preferred.name+'!! we can try controlling it. spotify premium obligatory 4 plagback you loser'
       : 'devices exist but apparently none of them want to cooperate.';
@@ -1528,8 +1538,7 @@ async function playback(){
     $('title').textContent=data.track.title;
     $('artist').textContent=(data.track.artists||[]).join(', ') || 'Unknown artist';
     $('nowbar').hidden=false;
-    $('nowbar-title').textContent=data.track.title;
-    $('nowbar-artist').textContent=(data.track.artists||[]).join(', ') || 'Unknown artist';
+    nowbar.setMeta(data.track.title,(data.track.artists||[]).join(', ') || 'Unknown artist');
     $('album').textContent=data.track.album || '';
     $('playstate').textContent=data.playing ? 'Playing' : 'Paused';
     $('play-pause').innerHTML=data.playing?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM15 5h3v14h-3z" fill="currentColor"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>';
@@ -1542,11 +1551,7 @@ async function playback(){
       // lookup may have already upgraded the NowBar artwork for this track.
       // Only give Spotify's image the initial/fallback job when the track changes.
       if(trackChanged){
-        const nowbarCover=$('nowbar-cover');
-        nowbarCover.classList.remove('art-changing');
-        void nowbarCover.offsetWidth;
-        nowbarCover.src=data.track.image;
-        nowbarCover.classList.add('art-changing');
+        nowbar.setCover(data.track.image);
         loadNowbarMotion(data.track.image || '');
       }
     } else $('cover').style.display='none';
@@ -1555,8 +1560,10 @@ async function playback(){
     progressObservedAt=Date.now();
     if(typeof data.shuffleState==='boolean'){shuffleEnabled=data.shuffleState;$('shuffle-toggle').setAttribute('aria-pressed',String(shuffleEnabled));}
     if(['off','context','track'].includes(data.repeatState)){repeatState=data.repeatState;$('repeat-toggle').setAttribute('aria-pressed',String(repeatState!=='off'));$('repeat-toggle').setAttribute('aria-label','Repeat '+repeatState);$('repeat-toggle').title='Repeat '+repeatState;}
-    renderProgress();
     isPlaying=!!data.playing;
+    nowbar.sync({playing:isPlaying,shuffle:shuffleEnabled,repeat:repeatState,durationMs:trackDurationMs});
+    if(trackChanged) void nowbar.loadLiked(data.track.uri);
+    renderProgress();
     if(trackChanged) void loadSpotifyAnalysis(nextTrackId, true);
     else if(!motionTrack && !motionAnalysisInFlight && Date.now()>=motionAnalysisRetryAt && /^[A-Za-z0-9]{22}$/.test(nextTrackId)) void loadSpotifyAnalysis(nextTrackId);
     if(amllPlayer){
@@ -1573,11 +1580,7 @@ async function playback(){
           if(appleArtwork){
             // One Apple lookup, two jobs: Kawarp keeps its 1500px source and
             // the static NowBar reuses that same result.
-            const nowbarCover=$('nowbar-cover');
-            nowbarCover.classList.remove('art-changing');
-            void nowbarCover.offsetWidth;
-            nowbarCover.src=appleArtwork;
-            nowbarCover.classList.add('art-changing');
+            nowbar.setCover(appleArtwork);
             setAmbientBackground(appleArtwork);
           }
           else if(data.track.image) setAmbientBackground(data.track.image);
@@ -1720,7 +1723,7 @@ $('queue-toggle').onclick=async()=>{
   $('queue-toggle').textContent=panel.hidden?'show queue':'hide queue';
   if(!panel.hidden)await refreshQueue();
 };
-$('spotify-device').onchange=()=>{selectedDeviceId=$('spotify-device').value;const device=availableDevices.find(item=>item.id===selectedDeviceId);if(device)$('device-status').textContent='Selected '+device.name+'.';};
+$('spotify-device').onchange=()=>{selectedDeviceId=$('spotify-device').value;const device=availableDevices.find(item=>item.id===selectedDeviceId);if(device)nowbar.setDevice(device);if(device)$('device-status').textContent='Selected '+device.name+'.';};
 $('play-pause').onclick=()=>playerCommand(isPlaying?'pause':'play');
 $('previous-track').onclick=async()=>{
   if(currentPlaybackSeconds()>3){
@@ -1732,7 +1735,8 @@ $('next-track').onclick=()=>playerCommand('next');
 $('shuffle-toggle').onclick=()=>playerCommand('shuffle',{state:!shuffleEnabled});
 $('repeat-toggle').onclick=()=>{const next=repeatState==='off'?'context':repeatState==='context'?'track':'off';playerCommand('repeat',{state:next});};
 $('progress-bar').addEventListener('input',()=>{seekingProgress=true;$('progress-current').textContent=formatTime(Number($('progress-bar').value)/1000*trackDurationMs);});
-$('progress-bar').addEventListener('change',async()=>{const position=Math.round(Number($('progress-bar').value)/1000*trackDurationMs);seekingProgress=false;try{await api('/api/spotify/player/seek',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({position_ms:position,device_id:selectedDevice()||undefined})});latestProgressMs=position;progressObservedAt=Date.now();renderProgress();}catch(error){$('device-status').textContent='could not skip to that bit: '+error.message+' :(';await playback();}});
+async function seekToMs(position){try{await api('/api/spotify/player/seek',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({position_ms:position,device_id:selectedDevice()||undefined})});latestProgressMs=position;progressObservedAt=Date.now();renderProgress();}catch(error){$('device-status').textContent='could not skip to that bit: '+error.message+' :(';await playback();}}
+$('progress-bar').addEventListener('change',()=>{const position=Math.round(Number($('progress-bar').value)/1000*trackDurationMs);seekingProgress=false;void seekToMs(position);});
 $('find-lyrics').onclick=()=>findLyrics();
 $('motion-debug-button').onclick=()=>{
   $('motion-debug-backdrop').classList.add('open');

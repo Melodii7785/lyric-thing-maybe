@@ -21,6 +21,7 @@ spotify is used for playback information and account connection. lyric thing doe
 there are currently two renderer paths:
 
 - **original spicy lyrics** — the original Spicy Lyrics renderer, ported into this here website. this is the preferred renderer.
+- **the desktop NowBar** — the artwork, controls, timeline, volume and heart are adapted from the Spicy Lyrics NowBar (AGPL-3.0). hearts and volume need a fresh Spotify login once, because they ask for the library scopes.
 - **amll** — Apple Music Like Lyrics, used as the alternative renderer and for lyric results that don't use the Spicy Lyrics format.
 
 the original Spicy Lyrics renderer handles the Spicy Lyrics response types directly. other lyric formats, including lrc.red results, can use AMLL instead. if the original renderer has a problem, lyric thing can fall back to AMLL.
