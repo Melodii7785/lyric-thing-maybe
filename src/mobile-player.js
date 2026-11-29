@@ -58,7 +58,9 @@ export function createMobilePlayer(deps) {
 
   // ---- open / close (a route, so the back button closes it) ----------------
   function apply() {
-    const want = location.hash === ROUTE && phone.matches;
+    // Without a song there is nothing to show, and the page behind has the connect button: a direct
+    // launch at #/player (the installed app does that) waits until playback is known.
+    const want = location.hash === ROUTE && phone.matches && !!track;
     if (want === isOpen) return;
     isOpen = want;
     document.body.classList.toggle('mp-open', isOpen);
@@ -138,6 +140,7 @@ export function createMobilePlayer(deps) {
     // Playback polls call this every few seconds; only a new song does any work.
     if (track && track.id === next.id) { track = { ...track, ...next, image: track.image }; return; }
     track = next;
+    apply();
     const sub = [next.artist, next.year].filter(Boolean).join(' · ');
     $('mp-title').textContent = next.title || '';
     $('mp-sub').textContent = sub;
