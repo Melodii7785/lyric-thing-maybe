@@ -149,6 +149,8 @@ const mobilePlayer = createMobilePlayer({
 // What the phone player's big cover hides. While it covers the lyrics there is no point animating
 // them, and while a Canvas covers everything the background shader has nothing to show either.
 // The NowBar's own motion video (hidden on phones) is dropped too, so only one video is decoded.
+const phoneLayout = window.matchMedia('(max-width: 900px)');
+phoneLayout.addEventListener?.('change', () => { void loadNowbarMotion($('nowbar-cover').getAttribute('src') || ambientImageUrl || ''); });
 let lyricsCovered = false;
 let kawarpPaused = false;
 function handleStageChange({ covered, opaque }) {
@@ -411,7 +413,8 @@ async function loadNowbarMotion(fallbackImageUrl=''){
   video.style.display='none';
   $('nowbar-cover').style.display='block';
   void restoreStaticBackground();
-  if(!motionCoversEnabled || lyricsCovered) return;
+  // The NowBar is not shown on phones, so its video would be decoded for nothing.
+  if(!motionCoversEnabled || lyricsCovered || phoneLayout.matches) return;
 
   try{
     const response=await fetch('/api/apple-motion',{credentials:'same-origin'});
