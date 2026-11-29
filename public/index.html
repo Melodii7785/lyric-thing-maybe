@@ -288,7 +288,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
   body.mp-open .panel > :not(#lyrics-panel){display:none!important}
   body.mp-open #lyrics-panel{position:fixed;inset:0;z-index:20;margin:0;padding:calc(env(safe-area-inset-top) + 88px) 20px 0;border:0;display:block}
   body.mp-open #lyrics-panel > :not(#lyrics){display:none!important}
-  body.mp-open #lyrics{height:calc(100dvh - env(safe-area-inset-top) - 88px);max-height:none;margin:0;padding:0;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 6%,#000 82%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 6%,#000 82%,transparent 100%)}
+  body.mp-open #lyrics{--lyrics-anchor:.1;height:calc(100dvh - env(safe-area-inset-top) - 88px);max-height:none;margin:0;padding:0 0 70dvh;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 6%,#000 82%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 6%,#000 82%,transparent 100%)}
   body.mp-open #lyrics-panel.mp-hide-lyrics{visibility:hidden}
   body > #mp{display:block;position:fixed;inset:0;z-index:30;pointer-events:none;visibility:hidden;color:#fff;font-family:"SF Pro Display","Roboto Flex",Arial,Helvetica,sans-serif}
   body.mp-open #mp{visibility:visible}
