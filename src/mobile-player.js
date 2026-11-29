@@ -30,7 +30,7 @@ const PILL_ICONS = {
 };
 
 export function createMobilePlayer(deps) {
-  const { $, api, Hls, click, seekTo, getPositionMs, getDurationMs, getMotionEnabled, openSettings } = deps;
+  const { $, api, Hls, click, seekTo, getPositionMs, getDurationMs, getMotionEnabled, openSettings, onStageChange } = deps;
   const phone = window.matchMedia(PHONE);
   const root = $('mp');
   const stage = $('mp-stage');
@@ -69,11 +69,13 @@ export function createMobilePlayer(deps) {
       void requestWake();
       if (bigCover) void loadStage();
       window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      notifyStage();
     } else {
       releaseWake();
       setBigCover(false);
       stopStage();
       window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      notifyStage();
     }
   }
   window.addEventListener('hashchange', apply);
@@ -250,6 +252,13 @@ export function createMobilePlayer(deps) {
   });
 
   // ---- big cover -----------------------------------------------------------
+  // Tells the page what the stage hides, so it can stop animating things nobody can see.
+  function notifyStage() {
+    const covered = isOpen && bigCover;
+    document.body.classList.toggle('mp-covered', covered);
+    onStageChange?.({ covered, opaque: covered && stage.dataset.mode === 'canvas' });
+  }
+  new MutationObserver(notifyStage).observe(stage, { attributes: true, attributeFilter: ['data-mode'] });
   function setBigCover(next) {
     if (next === bigCover) return;
     bigCover = next;
@@ -259,6 +268,7 @@ export function createMobilePlayer(deps) {
     setControls(controlsOpen);
     if (bigCover) void loadStage();
     else stopStage();
+    notifyStage();
   }
   function stopStage() {
     stageToken++;

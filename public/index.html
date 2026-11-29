@@ -311,6 +311,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
   #mp-still:not([src]){visibility:hidden}
   #mp-stage:not([data-mode="still"]) .mp-still-wrap{opacity:0}
   .mp-scrim{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(to top,rgba(10,12,16,.82) 0,rgba(10,12,16,.55) 26%,transparent 52%);transition:opacity .35s}
+  body.mp-covered #lyrics-panel{visibility:hidden}
   /* Only a Canvas fills the screen. Apple's covers sit at the top at their own shape and fade into
      a darkened copy of the page background, which also carries the title and controls. */
   #mp-stage[data-mode="tall"],#mp-stage[data-mode="square"]{background:rgba(6,8,10,.4)}

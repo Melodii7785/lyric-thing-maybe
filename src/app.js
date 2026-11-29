@@ -143,8 +143,26 @@ const mobilePlayer = createMobilePlayer({
   getPositionMs: () => currentPlaybackSeconds() * 1000,
   getDurationMs: () => trackDurationMs,
   getMotionEnabled: () => motionCoversEnabled,
+  onStageChange: state => handleStageChange(state),
   openSettings: () => { const d = $('appearance-settings'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
 });
+// What the phone player's big cover hides. While it covers the lyrics there is no point animating
+// them, and while a Canvas covers everything the background shader has nothing to show either.
+// The NowBar's own motion video (hidden on phones) is dropped too, so only one video is decoded.
+let lyricsCovered = false;
+let kawarpPaused = false;
+function handleStageChange({ covered, opaque }) {
+  const wasCovered = lyricsCovered;
+  lyricsCovered = covered;
+  if (opaque !== kawarpPaused) {
+    kawarpPaused = opaque;
+    if (kawarp) { if (opaque) kawarp.stop(); else kawarp.start(); }
+  }
+  if (covered !== wasCovered) {
+    void loadNowbarMotion($('nowbar-cover').getAttribute('src') || ambientImageUrl || '');
+    if (!covered) QueueForceScroll();
+  }
+}
 let nowbarMotionHls = null;
 let ambientRequestId = 0;
 let motionTrack = null;
@@ -317,7 +335,7 @@ async function getKawarp(){
           ditherStrength: 0.0,
           scale: 1.0
         });
-        kawarp.start();
+        if(!kawarpPaused) kawarp.start();
         return kawarp;
       });
   }
@@ -393,7 +411,7 @@ async function loadNowbarMotion(fallbackImageUrl=''){
   video.style.display='none';
   $('nowbar-cover').style.display='block';
   void restoreStaticBackground();
-  if(!motionCoversEnabled) return;
+  if(!motionCoversEnabled || lyricsCovered) return;
 
   try{
     const response=await fetch('/api/apple-motion',{credentials:'same-origin'});
@@ -1854,7 +1872,7 @@ function animateAMLL(frameTime){
     motionLastDebugUpdate=frameTime;
     renderMotionDebug();
   }
-  if(lyricRendererMode==='port' && originalSpicyEngine){
+  if(lyricRendererMode==='port' && originalSpicyEngine && !lyricsCovered){
     const position=Math.round(currentPlaybackSeconds()*1000);
     originalSpicyEngine.setPosition(position);
     setOriginalSpicyLyricsTime(position);
