@@ -1,7 +1,7 @@
 // Phone player page (#/player): a full-screen lyrics view with a small header,
 // a controls sheet that opens when you tap near the bottom of the screen, and a
-// big-cover view that fills the screen with a Spotify Canvas, Apple's tall
-// motion cover or the plain cover, whichever the song has.
+// big-cover view that fills the screen with Apple's tall motion cover or a
+// Spotify Canvas (your choice of which comes first), else the plain cover.
 //
 // The layout and behaviour are adapted from Spicy Lyrics Mobile
 // (spicylyrics/mobile, AGPL-3.0), rebuilt for the web.
@@ -11,6 +11,8 @@ const ROUTE = '#/player';
 const PHONE = '(max-width:900px)';
 const TAP_ZONE = 0.62; // taps below this fraction of the screen height toggle the controls
 const RESYNC_BACK_MS = 300;
+const PREFER_KEY = 'lyricthing.bigCoverPrefers';
+const loadPrefer = () => { try { return localStorage.getItem(PREFER_KEY) === 'canvas' ? 'canvas' : 'animated'; } catch { return 'animated'; } };
 const clamp01 = value => Math.min(1, Math.max(0, value));
 const formatTime = ms => {
   const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
@@ -243,48 +245,64 @@ export function createMobilePlayer(deps) {
     stage.dataset.mode = mode;
     video.play().catch(() => {});
   }
+  async function fetchCanvas() {
+    if (!/^[A-Za-z0-9]{22}$/.test(track.id || '')) return null;
+    if (canvasMemo.has(track.id)) return canvasMemo.get(track.id);
+    try {
+      const data = await api('/api/spotify/canvas?id=' + track.id);
+      canvasMemo.set(track.id, data.url || null);
+      return data.url || null;
+    } catch { return null; /* the service is optional decoration */ }
+  }
+  async function fetchAnimated() {
+    try {
+      const motion = await api('/api/apple-motion');
+      const url = motion.tall || motion.square;
+      return url ? { url, mode: motion.tall ? 'tall' : 'square' } : null;
+    } catch { return null; }
+  }
+  function playMp4(url, token) {
+    video.onloadeddata = () => { if (token === stageToken) showVideo('canvas'); };
+    video.onerror = () => { if (token === stageToken) stage.dataset.mode = 'still'; };
+    video.src = url;
+  }
+  function playHls(found, token) {
+    video.onloadeddata = () => { if (token === stageToken) showVideo(found.mode); };
+    video.onerror = () => { if (token === stageToken) stage.dataset.mode = 'still'; };
+    if (Hls.isSupported()) {
+      stageHls = new Hls();
+      stageHls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal && token === stageToken) { stageHls?.destroy(); stageHls = null; stage.dataset.mode = 'still'; }
+      });
+      stageHls.loadSource(found.url);
+      stageHls.attachMedia(video);
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = found.url;
+  }
   async function loadStage() {
     stopStage();
     const token = stageToken;
     if (!track || !getMotionEnabled()) return;
-    // Canvas first, then Apple's tall cover. Nothing plays until we know which one wins,
-    // so a cover never starts and then gives way to the Canvas.
-    let canvasUrl = null;
-    if (/^[A-Za-z0-9]{22}$/.test(track.id || '')) {
-      try {
-        if (canvasMemo.has(track.id)) canvasUrl = canvasMemo.get(track.id);
-        else {
-          const data = await api('/api/spotify/canvas?id=' + track.id);
-          canvasUrl = data.url || null;
-          canvasMemo.set(track.id, canvasUrl);
-        }
-      } catch { /* the service is optional decoration */ }
-    }
-    if (token !== stageToken) return;
+    // The preferred kind is asked first and the other only if it has nothing. Nothing plays until
+    // we know which one wins, so a cover never starts and then gives way to the other.
     video.muted = true; video.loop = true; video.playsInline = true;
-    if (canvasUrl) {
-      video.onloadeddata = () => { if (token === stageToken) showVideo('canvas'); };
-      video.onerror = () => { if (token === stageToken) stage.dataset.mode = 'still'; };
-      video.src = canvasUrl;
-      return;
+    const order = loadPrefer() === 'canvas' ? ['canvas', 'animated'] : ['animated', 'canvas'];
+    for (const kind of order) {
+      if (kind === 'canvas') {
+        const url = await fetchCanvas();
+        if (token !== stageToken) return;
+        if (url) { playMp4(url, token); return; }
+      } else {
+        const found = await fetchAnimated();
+        if (token !== stageToken) return;
+        if (found) { playHls(found, token); return; }
+      }
     }
-    try {
-      const motion = await api('/api/apple-motion');
-      if (token !== stageToken) return;
-      const url = motion.tall || motion.square;
-      if (!url) return;
-      video.onloadeddata = () => { if (token === stageToken) showVideo(motion.tall ? 'tall' : 'square'); };
-      video.onerror = () => { if (token === stageToken) stage.dataset.mode = 'still'; };
-      if (Hls.isSupported()) {
-        stageHls = new Hls();
-        stageHls.on(Hls.Events.ERROR, (_event, data) => {
-          if (data.fatal && token === stageToken) { stageHls?.destroy(); stageHls = null; stage.dataset.mode = 'still'; }
-        });
-        stageHls.loadSource(url);
-        stageHls.attachMedia(video);
-      } else if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = url;
-    } catch { /* no motion cover: the plain cover stays */ }
   }
+  $('big-cover-prefers')?.addEventListener('change', () => {
+    try { localStorage.setItem(PREFER_KEY, $('big-cover-prefers').value); } catch { /* storage can be blocked */ }
+    if (bigCover) void loadStage();
+  });
+  if ($('big-cover-prefers')) $('big-cover-prefers').value = loadPrefer();
   for (const id of ['mp-still']) $(id).addEventListener('error', () => {});
 
   apply();
