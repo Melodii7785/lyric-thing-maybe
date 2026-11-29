@@ -97,12 +97,16 @@ export function createMobilePlayer(deps) {
     controlsOpen = next || bigCover;
     root.classList.toggle('mp-controls', controlsOpen);
   }
+  // Capture phase: a tap in the bottom zone belongs to the controls, so it is stopped before
+  // a lyric line under it can treat it as "jump to this line".
   document.addEventListener('click', event => {
     if (!isOpen || bigCover) return;
     if (event.target.closest('button, a, input, select, [role="slider"], #mp-sheet, #mp-header')) return;
     if (event.clientY < window.innerHeight * TAP_ZONE) return;
+    event.stopPropagation();
+    event.preventDefault();
     setControls(!controlsOpen);
-  });
+  }, true);
 
   // ---- header and meta -----------------------------------------------------
   function setCover(src) {
