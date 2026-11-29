@@ -290,7 +290,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
   body.mp-open #lyrics-panel > :not(#lyrics){display:none!important}
   body.mp-open #lyrics{height:calc(100dvh - env(safe-area-inset-top) - 88px);max-height:none;margin:0;padding:0;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 6%,#000 82%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 6%,#000 82%,transparent 100%)}
   body.mp-open #lyrics-panel.mp-hide-lyrics{visibility:hidden}
-  #mp{display:block;position:fixed;inset:0;z-index:30;pointer-events:none;visibility:hidden;color:#fff;font-family:"SF Pro Display","Roboto Flex",Arial,Helvetica,sans-serif}
+  body > #mp{display:block;position:fixed;inset:0;z-index:30;pointer-events:none;visibility:hidden;color:#fff;font-family:"SF Pro Display","Roboto Flex",Arial,Helvetica,sans-serif}
   body.mp-open #mp{visibility:visible}
   #mp > *{pointer-events:auto}
   #mp-header{position:absolute;top:0;left:0;right:0;z-index:3;display:flex;align-items:center;gap:16px;padding:calc(env(safe-area-inset-top) + 16px) 20px 14px;pointer-events:none}
@@ -320,7 +320,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
   #mp.mp-big #mp-header{display:flex;background:none}
   #mp.mp-big .mp-head-text,#mp.mp-big #mp-cover{display:none}
   #mp.mp-big #mp-header{justify-content:flex-end}
-  #mp-sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:56px 22px calc(env(safe-area-inset-bottom) + 18px);transform:translateY(105%);transition:transform .38s cubic-bezier(.2,.8,.2,1);background:linear-gradient(to top,rgba(12,14,18,.78) 0,rgba(12,14,18,.62) 62%,transparent 100%)}
+  #mp-sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:56px 22px calc(env(safe-area-inset-bottom) + 18px);transform:translateY(105%);transition:transform .38s cubic-bezier(.2,.8,.2,1);background:linear-gradient(to bottom,rgba(10,12,16,0) 0,rgba(10,12,16,.82) 64px,rgba(10,12,16,.9) 100%)}
   #mp.mp-big #mp-sheet{background:none}
   #mp.mp-big #mp-stage[data-mode="canvas"] ~ #mp-sheet{background:none}
   #mp.mp-controls #mp-sheet{transform:none}
@@ -342,9 +342,9 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
   .mp-playbtn{width:72px}.mp-playbtn svg{height:44px}
   .mp-small{width:44px;opacity:.6}.mp-small svg{height:22px}
   .mp-small.mp-on{opacity:1;color:var(--accent)!important}
-  #mp-loop .LoopTrack{display:none}
-  #mp-loop.mp-track .Loop{display:none}
-  #mp-loop.mp-track .LoopTrack{display:block}
+  #mp #mp-loop .LoopTrack{display:none}
+  #mp #mp-loop.mp-track .Loop{display:none}
+  #mp #mp-loop.mp-track .LoopTrack{display:block}
   .mp-pill{display:flex;justify-content:space-around;align-items:center;height:64px;border-radius:99px;background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
   .mp-pill button{width:50px;height:50px;display:flex;align-items:center;justify-content:center;color:#fff;background:none!important;border:0!important;border-radius:99px!important;padding:0!important;min-height:0;transition:background .2s}
   .mp-pill button svg{width:24px;height:24px}
