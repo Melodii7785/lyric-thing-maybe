@@ -15,6 +15,7 @@ import { TrackMotion } from './renderer/kawarp/TrackMotion.ts';
 import { Rhythm, buildMusicHapticScore } from './renderer/haptics/MusicHapticScore.ts';
 import { pulseToPattern } from './renderer/haptics/VibrationPatterns.ts';
 import { createNowbar } from './nowbar.js';
+import { createMobilePlayer } from './mobile-player.js';
 
 const $ = id => document.getElementById(id);
 let poller = null;
@@ -133,6 +134,16 @@ const nowbar = createNowbar({
   click: id => $(id).click(),
   getPositionMs: () => currentPlaybackSeconds() * 1000,
   getDurationMs: () => trackDurationMs,
+});
+const mobilePlayer = createMobilePlayer({
+  $, api, Hls,
+  selectedDevice: () => $('spotify-device').value || selectedDeviceId || '',
+  seekTo: position => seekToMs(position),
+  click: id => $(id).click(),
+  getPositionMs: () => currentPlaybackSeconds() * 1000,
+  getDurationMs: () => trackDurationMs,
+  getMotionEnabled: () => motionCoversEnabled,
+  openSettings: () => { const d = $('appearance-settings'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
 });
 let nowbarMotionHls = null;
 let ambientRequestId = 0;
@@ -1391,7 +1402,7 @@ let queueRefreshInFlight = false;
 let trackDurationMs = 0;
 let seekingProgress = false;
 function formatTime(ms){const s=Math.max(0,Math.floor((Number(ms)||0)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
-function renderProgress(){nowbar.tick();const bar=$('progress-bar');if(!bar)return;const p=Math.min(trackDurationMs,Math.max(0,currentPlaybackSeconds()*1000));if(!seekingProgress)bar.value=trackDurationMs?String(Math.round(p/trackDurationMs*1000)):'0';bar.disabled=!trackDurationMs;$('progress-current').textContent=formatTime(p);$('progress-duration').textContent=formatTime(trackDurationMs);}
+function renderProgress(){nowbar.tick();mobilePlayer.tick();const bar=$('progress-bar');if(!bar)return;const p=Math.min(trackDurationMs,Math.max(0,currentPlaybackSeconds()*1000));if(!seekingProgress)bar.value=trackDurationMs?String(Math.round(p/trackDurationMs*1000)):'0';bar.disabled=!trackDurationMs;$('progress-current').textContent=formatTime(p);$('progress-duration').textContent=formatTime(trackDurationMs);}
 function selectedDevice(){
   return $('spotify-device').value || selectedDeviceId || '';
 }
@@ -1552,6 +1563,7 @@ async function playback(){
     $('title').textContent=data.track.title;
     $('artist').textContent=(data.track.artists||[]).join(', ') || 'Unknown artist';
     $('nowbar').hidden=false;
+    mobilePlayer.setTrack({id:nextTrackId,uri:data.track.uri,title:data.track.title,artist:(data.track.artists||[])[0]||'',year:String(data.track.albumReleaseDate||'').slice(0,4),image:data.track.image||''});
     nowbar.setMeta(data.track.title,(data.track.artists||[]).join(', ') || 'Unknown artist');
     $('album').textContent=data.track.album || '';
     $('playstate').textContent=data.playing ? 'Playing' : 'Paused';
@@ -1576,6 +1588,7 @@ async function playback(){
     if(['off','context','track'].includes(data.repeatState)){repeatState=data.repeatState;$('repeat-toggle').setAttribute('aria-pressed',String(repeatState!=='off'));$('repeat-toggle').setAttribute('aria-label','Repeat '+repeatState);$('repeat-toggle').title='Repeat '+repeatState;}
     isPlaying=!!data.playing;
     nowbar.sync({playing:isPlaying,shuffle:shuffleEnabled,repeat:repeatState,durationMs:trackDurationMs});
+    mobilePlayer.sync({playing:isPlaying,shuffle:shuffleEnabled,repeat:repeatState,durationMs:trackDurationMs});
     if(trackChanged) void nowbar.loadLiked(data.track.uri);
     renderProgress();
     if(trackChanged) void loadSpotifyAnalysis(nextTrackId, true);
@@ -1595,6 +1608,7 @@ async function playback(){
             // One Apple lookup, two jobs: Kawarp keeps its 1500px source and
             // the static NowBar reuses that same result.
             nowbar.setCover(appleArtwork);
+            mobilePlayer.setCover(appleArtwork);
             setAmbientBackground(appleArtwork);
           }
           else if(data.track.image) setAmbientBackground(data.track.image);

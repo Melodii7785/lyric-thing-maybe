@@ -286,6 +286,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       repeat: { method: "PUT", endpoint: "/me/player/repeat" },
       seek: { method: "PUT", endpoint: "/me/player/seek" },
       volume: { method: "PUT", endpoint: "/me/player/volume" },
+      queue: { method: "POST", endpoint: "/me/player/queue" },
     };
     const command = allowed[action];
     if (!command) return json({ error: "unsupported_player_action" }, 404);
@@ -318,6 +319,11 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const position = Number(body.position_ms);
       if (!Number.isFinite(position) || position < 0) return json({ error: "invalid_seek_position" }, 400);
       apiUrl.searchParams.set("position_ms", String(Math.floor(position)));
+      if (typeof body.device_id === "string" && body.device_id) apiUrl.searchParams.set("device_id", body.device_id);
+    } else if (action === "queue") {
+      const uri = String(body.uri || "");
+      if (!/^spotify:track:[A-Za-z0-9]{22}$/.test(uri)) return json({ error: "invalid_track_uri" }, 400);
+      apiUrl.searchParams.set("uri", uri);
       if (typeof body.device_id === "string" && body.device_id) apiUrl.searchParams.set("device_id", body.device_id);
     } else if (action === "volume") {
       const volume = Number(body.volume_percent);
@@ -410,6 +416,33 @@ async function handle(request: Request, env: Env): Promise<Response> {
     headers.set("content-type", image.headers.get("content-type") || "image/jpeg");
     headers.set("cache-control", "public, max-age=86400");
     return new Response(image.body, { status: 200, headers });
+  }
+
+  // Spotify Canvas looping videos come from Spicy Lyrics' Canvas service (the same one the Spicy
+  // Lyrics apps ask). Answers are cached hard so a song is only ever asked about once a day.
+  if (path === "/api/spotify/canvas" && request.method === "GET") {
+    const session = await getSession(request, env);
+    if (!session) return json({ error: "not_connected" }, 401);
+    const id = url.searchParams.get("id") || "";
+    if (!/^[A-Za-z0-9]{22}$/.test(id)) return json({ error: "invalid_track_id" }, 400);
+    const cache = caches.default;
+    const cacheKey = new Request("https://lyricthing-cache.invalid/canvas/" + id);
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+    try {
+      const response = await fetch("https://regional.canvasstore.slnode.spicylyrics.org/provider/canvaslist/" + id, { headers: { accept: "application/json" } });
+      if (response.status === 400) return json({ url: null });
+      if (!response.ok) return json({ error: "canvas_unavailable", status: response.status }, 502);
+      const data = await response.json() as any;
+      const entry = data?.data?.[id];
+      if (entry === undefined || entry?.error) return json({ error: "canvas_unavailable" }, 502);
+      const found = typeof entry?.url === "string" && entry.url.startsWith("https://") && entry.url.split("?")[0].toLowerCase().endsWith(".mp4");
+      const out = json({ url: found ? entry.url : null }, 200, { "cache-control": "public, max-age=" + (found ? 86400 : 3600) });
+      await cache.put(cacheKey, out.clone());
+      return out;
+    } catch {
+      return json({ error: "canvas_unavailable" }, 502);
+    }
   }
 
   if (path === "/api/apple-motion" && request.method === "GET") {

@@ -276,6 +276,87 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
   .actions button{flex:1 1 auto}
   #lyrics{height:55vh;max-height:65vh}
 }
+
+/* ---- phone player (#/player) ---- */
+.mp-open-btn{display:none}
+#mp{display:none}
+@media(max-width:900px){
+  .mp-open-btn{display:block;width:100%;margin:0 0 14px}
+  body.mp-open{overflow:hidden;padding:0!important;overscroll-behavior:none}
+  body.mp-open > :not(#dynamic-background):not(.panel):not(#mp){display:none!important}
+  body.mp-open .panel{margin:0}
+  body.mp-open .panel > :not(#lyrics-panel){display:none!important}
+  body.mp-open #lyrics-panel{position:fixed;inset:0;z-index:20;margin:0;padding:calc(env(safe-area-inset-top) + 88px) 20px 0;border:0;display:block}
+  body.mp-open #lyrics-panel > :not(#lyrics){display:none!important}
+  body.mp-open #lyrics{height:calc(100dvh - env(safe-area-inset-top) - 88px);max-height:none;margin:0;padding:0;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 6%,#000 82%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 6%,#000 82%,transparent 100%)}
+  body.mp-open #lyrics-panel.mp-hide-lyrics{visibility:hidden}
+  #mp{display:block;position:fixed;inset:0;z-index:30;pointer-events:none;visibility:hidden;color:#fff;font-family:"SF Pro Display","Roboto Flex",Arial,Helvetica,sans-serif}
+  body.mp-open #mp{visibility:visible}
+  #mp > *{pointer-events:auto}
+  #mp-header{position:absolute;top:0;left:0;right:0;z-index:3;display:flex;align-items:center;gap:16px;padding:calc(env(safe-area-inset-top) + 16px) 20px 14px;pointer-events:none}
+  #mp-header > *{pointer-events:auto}
+  #mp-cover{width:62px;height:62px;border-radius:8px;object-fit:cover;box-shadow:0 6px 18px rgba(0,0,0,.28);background:#222;flex:none}
+  #mp-cover:not([src]){visibility:hidden}
+  .mp-head-text{min-width:0;flex:1}
+  .mp-title{font-size:1.18rem;font-weight:750;letter-spacing:-.02em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mp-sub{margin-top:2px;font-size:.92rem;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mp-close{width:38px;height:38px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(20,20,24,.4)!important;border:0!important;border-radius:99px!important;padding:0!important;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  .mp-close svg{width:18px;height:18px}
+  #mp-stage{position:absolute;inset:0;z-index:1;opacity:0;pointer-events:none;transition:opacity .35s ease}
+  #mp.mp-big #mp-stage{opacity:1}
+  #mp-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease;background:#000}
+  #mp-stage[data-mode="canvas"] #mp-video,#mp-stage[data-mode="tall"] #mp-video,#mp-stage[data-mode="square"] #mp-video{opacity:1}
+  .mp-still-wrap{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top) + 100px) 20px 0;transition:opacity .35s ease}
+  #mp-still{width:100%;max-width:520px;aspect-ratio:1;object-fit:cover;border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  #mp-still:not([src]){visibility:hidden}
+  #mp-stage:not([data-mode="still"]) .mp-still-wrap{opacity:0}
+  .mp-scrim{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(to top,rgba(10,12,16,.82) 0,rgba(10,12,16,.55) 26%,transparent 52%);transition:opacity .35s}
+  #mp-stage[data-mode="tall"] .mp-scrim,#mp-stage[data-mode="square"] .mp-scrim{opacity:1}
+  #mp.mp-big #mp-header,#mp.mp-big #mp-still-meta{display:none}
+  #mp-still-meta{display:none}
+  #mp.mp-big #mp-stage[data-mode="still"] ~ #mp-still-meta{display:block;position:absolute;left:20px;right:20px;top:calc(env(safe-area-inset-top) + 100px + min(100vw - 40px,520px) + 22px);text-align:center;z-index:2;pointer-events:none}
+  #mp.mp-big #mp-stage[data-mode="still"] ~ #mp-sheet .mp-sheet-meta{display:none}
+  #mp.mp-big #mp-close-floating{display:none}
+  #mp.mp-big #mp-header{display:flex;background:none}
+  #mp.mp-big .mp-head-text,#mp.mp-big #mp-cover{display:none}
+  #mp.mp-big #mp-header{justify-content:flex-end}
+  #mp-sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:56px 22px calc(env(safe-area-inset-bottom) + 18px);transform:translateY(105%);transition:transform .38s cubic-bezier(.2,.8,.2,1);background:linear-gradient(to top,rgba(12,14,18,.78) 0,rgba(12,14,18,.62) 62%,transparent 100%)}
+  #mp.mp-big #mp-sheet{background:none}
+  #mp.mp-big #mp-stage[data-mode="canvas"] ~ #mp-sheet{background:none}
+  #mp.mp-controls #mp-sheet{transform:none}
+  .mp-sheet-meta{display:none;margin-bottom:12px}
+  #mp.mp-big .mp-sheet-meta{display:block}
+  .mp-sheet-meta .mp-title{font-size:1.55rem}
+  .mp-sheet-meta .mp-sub{font-size:1.05rem}
+  .mp-timeline-wrap{margin:0 2px}
+  .mp-timeline{--mp-progress:0;position:relative;height:10px;border-radius:99px;background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);touch-action:none;cursor:pointer}
+  .mp-timeline::before{content:"";position:absolute;inset:-14px 0}
+  .mp-timeline-fill{position:absolute;inset:0;border-radius:inherit;background:#fff;transform:scaleX(var(--mp-progress));transform-origin:left;pointer-events:none}
+  .mp-times{display:flex;justify-content:space-between;margin-top:10px;font-size:.9rem;color:rgba(255,255,255,.75);font-variant-numeric:tabular-nums}
+  .mp-controls-row{display:flex;align-items:center;justify-content:space-between;height:78px;margin:12px 0 8px;padding:0 4px}
+  #mp .mp-btn{display:flex;align-items:center;justify-content:center;height:100%;color:#fff;background:none!important;border:0!important;padding:0!important;min-height:0;transition:opacity .15s,transform .15s}
+  #mp .mp-btn:active{transform:scale(.88)}
+  #mp .mp-btn svg{fill:currentColor;display:block;width:auto}
+  .mp-skip{width:68px}.mp-skip svg{height:30px}
+  .mp-flip svg{rotate:180deg}
+  .mp-playbtn{width:72px}.mp-playbtn svg{height:44px}
+  .mp-small{width:44px;opacity:.6}.mp-small svg{height:22px}
+  .mp-small.mp-on{opacity:1;color:var(--accent)!important}
+  #mp-loop .LoopTrack{display:none}
+  #mp-loop.mp-track .Loop{display:none}
+  #mp-loop.mp-track .LoopTrack{display:block}
+  .mp-pill{display:flex;justify-content:space-around;align-items:center;height:64px;border-radius:99px;background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+  .mp-pill button{width:50px;height:50px;display:flex;align-items:center;justify-content:center;color:#fff;background:none!important;border:0!important;border-radius:99px!important;padding:0!important;min-height:0;transition:background .2s}
+  .mp-pill button svg{width:24px;height:24px}
+  .mp-pill button.mp-on{background:rgba(255,255,255,.88)!important;color:#1b1b1f}
+  .mp-pill button[hidden]{display:none}
+  .mp-spin svg{animation:mp-spin .5s ease}
+  @keyframes mp-spin{to{rotate:-360deg}}
+  #mp-toast{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 220px);z-index:5;transform:translate(-50%,8px);max-width:calc(100% - 40px);padding:9px 14px;border-radius:99px;background:rgba(20,20,24,.82);font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;text-align:center}
+  #mp-toast.mp-visible{opacity:1;transform:translate(-50%,0)}
+  #mp.mp-big ~ #lyrics-panel,body.mp-open:has(#mp.mp-big) #lyrics-panel{visibility:hidden}
+}
+@media(prefers-reduced-motion:reduce){#mp-sheet,#mp-stage,#mp-video,.mp-spin svg{transition:none;animation:none}}
 .appearance-category{border-top:1px solid #333}
 .appearance-category h3{margin:0;padding:12px 12px 0;color:#eee;font-size:.86rem;font-weight:750}
 .appearance-category .appearance-grid{border-top:0;padding-top:8px}
@@ -393,6 +474,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
     <div><h2 id="title">Nothing playing</h2><p id="artist"></p><p class="muted" id="album"></p><p class="muted" id="playstate"></p></div>
   </div>
   <div id="lyrics-panel" hidden>
+    <button type="button" id="mp-open" class="mp-open-btn secondary">open the phone player</button>
     <h2>THE WORDS™</h2>
     <p id="lyrics-meta">the lyrics are in the microwave. one moment…</p>
     <aside class="nowbar" id="nowbar" hidden aria-label="Now playing">
@@ -478,6 +560,12 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
               <option value="beat">i want beat</option>
             </select>
           </label>
+          <label class="appearance-field" for="big-cover-prefers">big cover on the phone player prefers
+            <select id="big-cover-prefers">
+              <option value="animated">apple's animated cover</option>
+              <option value="canvas">spotify canvas</option>
+            </select>
+          </label>
         </div>
         <p class="muted" id="haptics-note">Android Chrome only (iPhone browsers can't vibrate). drum follows the kicks and snares; beat just ticks on every beat. saved on this device.</p>
       </div>
@@ -493,6 +581,41 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
   <input id="mobile-debug-phrase" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Hidden debug unlock phrase">
   <p id="mobile-debug-entry-status" role="status"></p>
 </form>
+<div id="mp" aria-hidden="true">
+  <div id="mp-stage" data-mode="still">
+    <video id="mp-video" muted loop playsinline aria-hidden="true"></video>
+    <div class="mp-still-wrap"><img id="mp-still" alt="Album cover"></div>
+    <div class="mp-scrim"></div>
+  </div>
+  <header id="mp-header">
+    <img id="mp-cover" alt="">
+    <div class="mp-head-text"><div id="mp-title" class="mp-title"></div><div id="mp-sub" class="mp-sub"></div></div>
+    <button type="button" id="mp-close" class="mp-close" aria-label="Close the player"></button>
+  </header>
+  <div id="mp-still-meta"><div id="mp-still-title" class="mp-title"></div><div id="mp-still-sub" class="mp-sub"></div></div>
+  <div id="mp-toast" role="status" aria-live="polite"></div>
+  <section id="mp-sheet" aria-label="Playback controls">
+    <div class="mp-sheet-meta"><div id="mp-sheet-title" class="mp-title"></div><div id="mp-sheet-sub" class="mp-sub"></div></div>
+    <div class="mp-timeline-wrap">
+      <div id="mp-timeline" class="mp-timeline" role="slider" tabindex="0" aria-label="Song position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="mp-timeline-fill"></div></div>
+      <div class="mp-times"><span id="mp-position">0:00</span><span id="mp-duration">0:00</span></div>
+    </div>
+    <div class="mp-controls-row">
+      <button type="button" id="mp-shuffle" class="mp-btn mp-small" aria-label="Shuffle" aria-pressed="false"></button>
+      <button type="button" id="mp-prev" class="mp-btn mp-skip mp-flip" aria-label="Previous track"></button>
+      <button type="button" id="mp-play" class="mp-btn mp-playbtn" aria-label="Play"></button>
+      <button type="button" id="mp-next" class="mp-btn mp-skip" aria-label="Next track"></button>
+      <button type="button" id="mp-loop" class="mp-btn mp-small" aria-label="Repeat" aria-pressed="false"></button>
+    </div>
+    <nav class="mp-pill" aria-label="Player options">
+      <button type="button" id="mp-resync" aria-label="Resync the lyrics" title="Resync the lyrics"></button>
+      <button type="button" id="mp-cover-btn" aria-label="Big cover" aria-pressed="false" title="Big cover"></button>
+      <button type="button" id="mp-queue" aria-label="Add to queue" title="Add to queue"></button>
+      <button type="button" id="mp-like" aria-label="Add to Liked Songs" aria-pressed="false" title="Liked Songs"></button>
+      <button type="button" id="mp-settings" aria-label="Settings" title="Settings"></button>
+    </nav>
+  </section>
+</div>
 <div id="top-tools"><button id="renderer-toggle-button" class="secondary" type="button" disabled>okay let's try ✨ le port ✨</button><button id="motion-debug-button" class="secondary" type="button">move with the music — debug</button><button id="doctor-button" type="button">yes i am a doctor show me the reports</button></div>
 <div id="doctor-backdrop" role="dialog" aria-modal="true" aria-labelledby="doctor-title">
   <section id="doctor-dialog">
