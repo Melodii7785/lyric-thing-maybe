@@ -64,6 +64,7 @@ export function createMobilePlayer(deps) {
     root.setAttribute('aria-hidden', String(!isOpen));
     if (isOpen) {
       setControls(false);
+      tick();
       void requestWake();
       if (bigCover) void loadStage();
       window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
