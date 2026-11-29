@@ -329,8 +329,10 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
   /* Over a Canvas the sheet never leaves: the title and timeline stay, and only the buttons and the
      pill fade (they come back with a tap). Everywhere else the whole sheet slides away. */
   #mp.mp-big #mp-stage[data-mode="canvas"] ~ #mp-sheet{background:none;transform:none}
-  #mp.mp-big #mp-stage[data-mode="canvas"] ~ #mp-sheet .mp-controls-row,#mp.mp-big #mp-stage[data-mode="canvas"] ~ #mp-sheet .mp-pill{opacity:0;pointer-events:none;transition:opacity .35s ease}
+  #mp.mp-big #mp-stage[data-mode="canvas"] ~ #mp-sheet .mp-controls-row,#mp.mp-big #mp-stage[data-mode="canvas"] ~ #mp-sheet .mp-pill{opacity:0;pointer-events:none;height:0;margin-top:0;margin-bottom:0;overflow:hidden;transition:opacity .3s ease,height .35s ease,margin .35s ease}
   #mp.mp-big.mp-controls #mp-stage[data-mode="canvas"] ~ #mp-sheet .mp-controls-row,#mp.mp-big.mp-controls #mp-stage[data-mode="canvas"] ~ #mp-sheet .mp-pill{opacity:1;pointer-events:auto}
+  #mp.mp-big.mp-controls #mp-stage[data-mode="canvas"] ~ #mp-sheet .mp-controls-row{height:78px;margin:12px 0 8px;overflow:visible}
+  #mp.mp-big.mp-controls #mp-stage[data-mode="canvas"] ~ #mp-sheet .mp-pill{height:64px;overflow:visible}
   #mp.mp-controls #mp-sheet{transform:none}
   .mp-sheet-meta{display:none;margin-bottom:12px}
   #mp.mp-big .mp-sheet-meta{display:block}
