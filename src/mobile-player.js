@@ -11,6 +11,7 @@ const ROUTE = '#/player';
 const PHONE = '(max-width:900px)';
 const TAP_ZONE = 0.62; // taps below this fraction of the screen height toggle the controls
 const RESYNC_BACK_MS = 300;
+const CONTROLS_HIDE_MS = 3000; // the controls fade this long after the last touch
 const PREFER_KEY = 'lyricthing.bigCoverPrefers';
 const loadPrefer = () => { try { return localStorage.getItem(PREFER_KEY) === 'canvas' ? 'canvas' : 'animated'; } catch { return 'animated'; } };
 const clamp01 = value => Math.min(1, Math.max(0, value));
@@ -93,16 +94,36 @@ export function createMobilePlayer(deps) {
   document.addEventListener('visibilitychange', () => { if (isOpen && document.visibilityState === 'visible') void requestWake(); });
 
   // ---- controls sheet: tap near the bottom ---------------------------------
-  function setControls(next) {
-    controlsOpen = next || bigCover;
-    root.classList.toggle('mp-controls', controlsOpen);
+  // Over the lyrics and over a Canvas the sheet fades by itself; over Apple's cover or the plain
+  // cover it stays, since the cover isn't competing with anything.
+  let hideTimer = 0;
+  const autoHides = () => !bigCover || stage.dataset.mode === 'canvas';
+  function armHide() {
+    window.clearTimeout(hideTimer);
+    if (!controlsOpen || !autoHides()) return;
+    hideTimer = window.setTimeout(() => {
+      // Never fade the controls out from under a finger that is still dragging the timeline.
+      if (draggingTimeline) { armHide(); return; }
+      setControls(false);
+    }, CONTROLS_HIDE_MS);
   }
+  function setControls(next) {
+    controlsOpen = autoHides() ? next : true;
+    root.classList.toggle('mp-controls', controlsOpen);
+    armHide();
+  }
+  // Touching the sheet keeps it up for another stretch.
+  $('mp-sheet').addEventListener('pointerdown', armHide, true);
+  $('mp-sheet').addEventListener('click', armHide, true);
   // Capture phase: a tap in the bottom zone belongs to the controls, so it is stopped before
   // a lyric line under it can treat it as "jump to this line".
   document.addEventListener('click', event => {
-    if (!isOpen || bigCover) return;
+    if (!isOpen) return;
     if (event.target.closest('button, a, input, select, [role="slider"], #mp-sheet, #mp-header')) return;
-    if (event.clientY < window.innerHeight * TAP_ZONE) return;
+    if (bigCover) {
+      // Only a Canvas hides its controls, so only a Canvas needs a tap to bring them back.
+      if (stage.dataset.mode !== 'canvas') return;
+    } else if (event.clientY < window.innerHeight * TAP_ZONE) return;
     event.stopPropagation();
     event.preventDefault();
     setControls(!controlsOpen);
@@ -244,11 +265,13 @@ export function createMobilePlayer(deps) {
     video.pause();
     video.removeAttribute('src');
     video.load();
-    stage.dataset.mode = 'still';
+    { stage.dataset.mode = 'still'; if (bigCover) setControls(true); }
   }
   function showVideo(mode) {
     stage.dataset.mode = mode;
     video.play().catch(() => {});
+    // The mode decides whether the controls fade: show them, then let that rule apply.
+    setControls(true);
   }
   async function fetchCanvas() {
     if (!/^[A-Za-z0-9]{22}$/.test(track.id || '')) return null;
@@ -268,16 +291,16 @@ export function createMobilePlayer(deps) {
   }
   function playMp4(url, token) {
     video.onloadeddata = () => { if (token === stageToken) showVideo('canvas'); };
-    video.onerror = () => { if (token === stageToken) stage.dataset.mode = 'still'; };
+    video.onerror = () => { if (token === stageToken) { stage.dataset.mode = 'still'; if (bigCover) setControls(true); } };
     video.src = url;
   }
   function playHls(found, token) {
     video.onloadeddata = () => { if (token === stageToken) showVideo(found.mode); };
-    video.onerror = () => { if (token === stageToken) stage.dataset.mode = 'still'; };
+    video.onerror = () => { if (token === stageToken) { stage.dataset.mode = 'still'; if (bigCover) setControls(true); } };
     if (Hls.isSupported()) {
       stageHls = new Hls();
       stageHls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal && token === stageToken) { stageHls?.destroy(); stageHls = null; stage.dataset.mode = 'still'; }
+        if (data.fatal && token === stageToken) { stageHls?.destroy(); stageHls = null; { stage.dataset.mode = 'still'; if (bigCover) setControls(true); } }
       });
       stageHls.loadSource(found.url);
       stageHls.attachMedia(video);

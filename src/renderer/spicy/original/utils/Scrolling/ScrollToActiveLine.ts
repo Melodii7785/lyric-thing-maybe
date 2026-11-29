@@ -50,8 +50,12 @@ export function QueueForceScroll(force = false) {
     const a = active.getBoundingClientRect();
     const s = scroller.getBoundingClientRect();
     const offset = a.top - s.top;
-    const target = scroller.scrollTop + offset - (s.height - a.height) / 2;
-    const drift = Math.abs(offset - (s.height - a.height) / 2);
+    // Where in the box the active line settles: the middle by default, or the fraction set by
+    // --lyrics-anchor (the phone player keeps it near the top).
+    const anchor = parseFloat(getComputedStyle(scroller).getPropertyValue("--lyrics-anchor"));
+    const line = (Number.isFinite(anchor) ? anchor : 0.5) * s.height - a.height / 2;
+    const target = scroller.scrollTop + offset - line;
+    const drift = Math.abs(offset - line);
     if (!Number.isFinite(target) || drift < 12) {
       lastActive = active;
       return;
