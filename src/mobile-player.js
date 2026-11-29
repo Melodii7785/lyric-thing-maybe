@@ -119,11 +119,12 @@ export function createMobilePlayer(deps) {
   // a lyric line under it can treat it as "jump to this line".
   document.addEventListener('click', event => {
     if (!isOpen) return;
-    if (event.target.closest('button, a, input, select, [role="slider"], #mp-sheet, #mp-header')) return;
+    if (event.target.closest('button, a, input, select, [role="slider"], #mp-header')) return;
     if (bigCover) {
-      // Only a Canvas hides its controls, so only a Canvas needs a tap to bring them back.
+      // Only a Canvas hides its controls, so only a Canvas needs a tap to bring them back. Its
+      // sheet stays on screen (title and timeline), so a tap on it counts too.
       if (stage.dataset.mode !== 'canvas') return;
-    } else if (event.clientY < window.innerHeight * TAP_ZONE) return;
+    } else if (event.target.closest('#mp-sheet') || event.clientY < window.innerHeight * TAP_ZONE) return;
     event.stopPropagation();
     event.preventDefault();
     setControls(!controlsOpen);
