@@ -1662,6 +1662,7 @@ async function playback(){
             // One Apple lookup, two jobs: Kawarp keeps its 1500px source and
             // the static NowBar reuses that same result.
             nowbar.setCover(appleArtwork);
+            mobilePlayer.setCover(appleArtwork);
             setAmbientBackground(appleArtwork);
           }
           else if(data.track.image) setAmbientBackground(data.track.image);
