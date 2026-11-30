@@ -144,11 +144,13 @@ const mobilePlayer = createMobilePlayer({
   getDurationMs: () => trackDurationMs,
   getMotionEnabled: () => motionCoversEnabled,
   onStageChange: state => handleStageChange(state),
+  onMotionVideo: (video, final) => handlePhoneMotion(video, final),
   openSettings: () => { const d = $('appearance-settings'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
 });
 // What the phone player's big cover hides. While it covers the lyrics there is no point animating
 // them, and while a Canvas covers everything the background shader has nothing to show either.
-// The NowBar's own motion video (hidden on phones) is dropped too, so only one video is decoded.
+// On phones the player owns the only motion video, shared by Kawarp and the big cover, so the
+// NowBar's own copy is never started there.
 const phoneLayout = window.matchMedia('(max-width: 900px)');
 phoneLayout.addEventListener?.('change', () => { void loadNowbarMotion($('nowbar-cover').getAttribute('src') || ambientImageUrl || ''); });
 let lyricsCovered = false;
@@ -161,8 +163,37 @@ function handleStageChange({ covered, opaque }) {
     if (kawarp) { if (opaque) kawarp.stop(); else kawarp.start(); }
   }
   if (covered !== wasCovered) {
-    void loadNowbarMotion($('nowbar-cover').getAttribute('src') || ambientImageUrl || '');
     if (!covered) QueueForceScroll();
+  }
+}
+// The phone player's shared video: Kawarp samples it while it plays (video given), and goes back
+// to the still cover when there is none (null). `final` means the song's lookup finished empty.
+let phoneMotionActive = false;
+async function handlePhoneMotion(video, final){
+  const trackAtStart = currentTrackId;
+  try{
+    if(video){
+      if(!dynamicBackgroundEnabled || !('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
+      const renderer = await getKawarp();
+      if(trackAtStart !== currentTrackId) return;
+      phoneMotionActive = true;
+      renderer.loadVideo(video, {
+        frameRate:12,
+        smoothing:120,
+        onError:error=>{
+          console.warn('[Kawarp could not sample Album Motion]', error);
+          phoneMotionActive = false;
+          if(ambientImageUrl) void setAmbientBackground(ambientImageUrl, true);
+        }
+      });
+      return;
+    }
+    const wasActive = phoneMotionActive;
+    phoneMotionActive = false;
+    if(kawarp && wasActive) kawarp.unloadVideo?.();
+    if(final && ambientImageUrl && dynamicBackgroundEnabled) await setAmbientBackground(ambientImageUrl, true);
+  }catch(error){
+    console.warn('[Kawarp phone motion failed]', error);
   }
 }
 let nowbarMotionHls = null;
@@ -375,10 +406,10 @@ async function setAmbientBackground(imageUrl, force = false){
   kawarpSourceUrl = imageUrl;
   ambientImageUrl = imageUrl;
   setLyricsContrastFromCover('/api/cover-proxy?url=' + encodeURIComponent(imageUrl));
-  if(!dynamicBackgroundEnabled) return;
+  if(!dynamicBackgroundEnabled || phoneMotionActive) return;
   try {
     const renderer = await getKawarp();
-    if(imageUrl !== kawarpSourceUrl || !dynamicBackgroundEnabled) return;
+    if(imageUrl !== kawarpSourceUrl || !dynamicBackgroundEnabled || phoneMotionActive) return;
     await renderer.loadImage(imageUrl);
   } catch(error) {
     console.warn('[Kawarp background failed]', error);
@@ -412,9 +443,10 @@ async function loadNowbarMotion(fallbackImageUrl=''){
   video.load();
   video.style.display='none';
   $('nowbar-cover').style.display='block';
+  // On phones the player's shared video does the background too, so leave Kawarp to it.
+  if(phoneLayout.matches) return;
   void restoreStaticBackground();
-  // The NowBar is not shown on phones, so its video would be decoded for nothing.
-  if(!motionCoversEnabled || lyricsCovered || phoneLayout.matches) return;
+  if(!motionCoversEnabled) return;
 
   try{
     const response=await fetch('/api/apple-motion',{credentials:'same-origin'});
@@ -754,6 +786,7 @@ function setMotionCoversEnabled(enabled, remember=true){
   // Re-run the loader for the current track: it tears the video down when off
   // and fetches the motion cover again when on.
   if(currentTrackId && !$('nowbar').hidden) void loadNowbarMotion(ambientImageUrl || $('nowbar-cover').getAttribute('src') || '');
+  void mobilePlayer.refreshMedia();
 }
 // Tiny Apple-cover experiment: Apple documents JSONP callbacks for cross-site Search API requests.
 function searchAppleCatalog(track, entity, term = [track.title, (track.artists || [])[0], track.album].filter(Boolean).join(' ')){
@@ -1629,7 +1662,6 @@ async function playback(){
             // One Apple lookup, two jobs: Kawarp keeps its 1500px source and
             // the static NowBar reuses that same result.
             nowbar.setCover(appleArtwork);
-            mobilePlayer.setCover(appleArtwork);
             setAmbientBackground(appleArtwork);
           }
           else if(data.track.image) setAmbientBackground(data.track.image);
