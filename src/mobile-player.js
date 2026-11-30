@@ -30,7 +30,7 @@ const PILL_ICONS = {
 };
 
 export function createMobilePlayer(deps) {
-  const { $, api, Hls, click, seekTo, getPositionMs, getDurationMs, getMotionEnabled, openSettings } = deps;
+  const { $, api, Hls, click, seekTo, getPositionMs, getDurationMs, getMotionEnabled, openSettings, onStageChange, onMotionVideo } = deps;
   const phone = window.matchMedia(PHONE);
   const root = $('mp');
   const stage = $('mp-stage');
@@ -39,7 +39,9 @@ export function createMobilePlayer(deps) {
   let controlsOpen = false;
   let bigCover = false;
   let track = null;
-  let stageToken = 0;
+  let mediaToken = 0;
+  let canvasToken = 0;
+  let media = null; // { kind: 'animated' } | { kind: 'canvas', url } | null (plain cover)
   let stageHls = null;
   let wakeLock = null;
   let draggingTimeline = false;
@@ -69,17 +71,18 @@ export function createMobilePlayer(deps) {
       setControls(false);
       tick();
       void requestWake();
-      if (bigCover) void loadStage();
+      if (bigCover && media?.kind === 'canvas') playCanvas();
       window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      notifyStage();
     } else {
       releaseWake();
       setBigCover(false);
-      stopStage();
       window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      notifyStage();
     }
   }
   window.addEventListener('hashchange', apply);
-  phone.addEventListener?.('change', apply);
+  phone.addEventListener?.('change', () => { apply(); void resolveMedia(); });
   let openedByUs = false;
   $('mp-open').addEventListener('click', () => { openedByUs = true; location.hash = ROUTE; });
   $('mp-close').addEventListener('click', () => {
@@ -149,7 +152,7 @@ export function createMobilePlayer(deps) {
     $('mp-still-title').textContent = next.title || '';
     $('mp-still-sub').textContent = sub;
     if (next.image) setCover(next.image);
-    if (bigCover) void loadStage();
+    void resolveMedia();
   }
 
   // ---- playback buttons ----------------------------------------------------
@@ -253,6 +256,17 @@ export function createMobilePlayer(deps) {
   });
 
   // ---- big cover -----------------------------------------------------------
+  // Tells the page what the stage hides, so it can stop animating things nobody can see.
+  function notifyStage() {
+    const covered = isOpen && bigCover;
+    document.body.classList.toggle('mp-covered', covered);
+    onStageChange?.({ covered, opaque: covered && stage.dataset.mode === 'canvas' });
+  }
+  new MutationObserver(notifyStage).observe(stage, { attributes: true, attributeFilter: ['data-mode'] });
+  // One <video> serves two jobs. When Apple's animated cover wins it is attached at song load and
+  // keeps playing for the whole song: the page's Kawarp background samples it (onMotionVideo) and
+  // the big cover just shows it. A Canvas is different: only its lookup happens at song load, and
+  // its mp4 is loaded when the big cover opens and dropped when it closes.
   function setBigCover(next) {
     if (next === bigCover) return;
     bigCover = next;
@@ -260,22 +274,59 @@ export function createMobilePlayer(deps) {
     $('mp-cover-btn').classList.toggle('mp-on', bigCover);
     $('mp-cover-btn').setAttribute('aria-pressed', String(bigCover));
     setControls(controlsOpen);
-    if (bigCover) void loadStage();
-    else stopStage();
+    if (bigCover) { if (media?.kind === 'canvas') playCanvas(); } else unloadCanvas();
+    notifyStage();
+    if (bigCover) setControls(true);
   }
-  function stopStage() {
-    stageToken++;
+  function setStill() {
+    stage.dataset.mode = 'still';
+    if (bigCover) setControls(true);
+  }
+  function dropVideo() {
     if (stageHls) { stageHls.destroy(); stageHls = null; }
+    video.onloadeddata = null;
+    video.onerror = null;
     video.pause();
     video.removeAttribute('src');
     video.load();
-    { stage.dataset.mode = 'still'; if (bigCover) setControls(true); }
+    setStill();
   }
-  function showVideo(mode) {
-    stage.dataset.mode = mode;
-    video.play().catch(() => {});
-    // The mode decides whether the controls fade: show them, then let that rule apply.
-    setControls(true);
+  function unloadCanvas() {
+    if (media?.kind !== 'canvas') return;
+    canvasToken++;
+    dropVideo();
+  }
+  function playCanvas() {
+    const token = ++canvasToken;
+    video.muted = true; video.loop = true; video.playsInline = true;
+    video.onloadeddata = () => { if (token === canvasToken) { stage.dataset.mode = 'canvas'; video.play().catch(() => {}); setControls(true); } };
+    video.onerror = () => { if (token === canvasToken) setStill(); };
+    video.src = media.url;
+  }
+  function playAnimated(found, token) {
+    video.muted = true; video.loop = true; video.playsInline = true;
+    const ready = () => {
+      if (token !== mediaToken) return;
+      stage.dataset.mode = found.mode;
+      video.play().catch(() => {});
+      if (bigCover) setControls(true);
+      onMotionVideo?.(video);
+    };
+    const failed = () => {
+      if (token !== mediaToken) return;
+      media = null;
+      dropVideo();
+      onMotionVideo?.(null, true);
+    };
+    video.onloadeddata = ready;
+    video.onerror = failed;
+    if (Hls.isSupported()) {
+      stageHls = new Hls();
+      stageHls.on(Hls.Events.ERROR, (_event, data) => { if (data.fatal) { stageHls?.destroy(); stageHls = null; failed(); } });
+      stageHls.loadSource(found.url);
+      stageHls.attachMedia(video);
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = found.url;
+    else failed();
   }
   async function fetchCanvas() {
     if (!/^[A-Za-z0-9]{22}$/.test(track.id || '')) return null;
@@ -293,50 +344,38 @@ export function createMobilePlayer(deps) {
       return url ? { url, mode: motion.tall ? 'tall' : 'square' } : null;
     } catch { return null; }
   }
-  function playMp4(url, token) {
-    video.onloadeddata = () => { if (token === stageToken) showVideo('canvas'); };
-    video.onerror = () => { if (token === stageToken) { stage.dataset.mode = 'still'; if (bigCover) setControls(true); } };
-    video.src = url;
-  }
-  function playHls(found, token) {
-    video.onloadeddata = () => { if (token === stageToken) showVideo(found.mode); };
-    video.onerror = () => { if (token === stageToken) { stage.dataset.mode = 'still'; if (bigCover) setControls(true); } };
-    if (Hls.isSupported()) {
-      stageHls = new Hls();
-      stageHls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal && token === stageToken) { stageHls?.destroy(); stageHls = null; { stage.dataset.mode = 'still'; if (bigCover) setControls(true); } }
-      });
-      stageHls.loadSource(found.url);
-      stageHls.attachMedia(video);
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = found.url;
-  }
-  async function loadStage() {
-    stopStage();
-    const token = stageToken;
-    if (!track || !getMotionEnabled()) return;
-    // The preferred kind is asked first and the other only if it has nothing. Nothing plays until
-    // we know which one wins, so a cover never starts and then gives way to the other.
-    video.muted = true; video.loop = true; video.playsInline = true;
+  // Runs once per song (and when the preference or the motion switch changes), not when the big
+  // cover is opened. The preferred kind is asked first; the other is only asked if it has nothing,
+  // so a song never pays for both.
+  async function resolveMedia() {
+    const token = ++mediaToken;
+    canvasToken++;
+    const hadAnimated = media?.kind === 'animated';
+    media = null;
+    dropVideo();
+    if (hadAnimated) onMotionVideo?.(null);
+    if (!track || !phone.matches || !getMotionEnabled()) return;
     const order = loadPrefer() === 'canvas' ? ['canvas', 'animated'] : ['animated', 'canvas'];
     for (const kind of order) {
       if (kind === 'canvas') {
         const url = await fetchCanvas();
-        if (token !== stageToken) return;
-        if (url) { playMp4(url, token); return; }
+        if (token !== mediaToken) return;
+        if (url) { media = { kind: 'canvas', url }; onMotionVideo?.(null, true); if (bigCover && isOpen) playCanvas(); return; }
       } else {
         const found = await fetchAnimated();
-        if (token !== stageToken) return;
-        if (found) { playHls(found, token); return; }
+        if (token !== mediaToken) return;
+        if (found) { media = { kind: 'animated' }; playAnimated(found, token); return; }
       }
     }
+    onMotionVideo?.(null, true);
   }
   $('big-cover-prefers')?.addEventListener('change', () => {
     try { localStorage.setItem(PREFER_KEY, $('big-cover-prefers').value); } catch { /* storage can be blocked */ }
-    if (bigCover) void loadStage();
+    void resolveMedia();
   });
   if ($('big-cover-prefers')) $('big-cover-prefers').value = loadPrefer();
   for (const id of ['mp-still']) $(id).addEventListener('error', () => {});
 
   apply();
-  return { setTrack, setCover, sync, tick };
+  return { setTrack, setCover, sync, tick, refreshMedia: resolveMedia };
 }
