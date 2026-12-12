@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>lyric thing: TV / Xbox diagnostic</title>
+<style>
+  :root{color-scheme:dark;--bg:#0b0d10;--card:#151a21;--line:#2a323d;--fg:#f2f5f8;--dim:#9aa6b4;--ok:#4cd98a;--bad:#ff6b6b;--warn:#ffc857;--acc:#6aa9ff}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--fg);font:22px/1.4 "Segoe UI",Roboto,Arial,sans-serif}
+  /* TV safe area: keep text away from the edges, many TVs overscan. */
+  body{padding:3vh 4vw 8vh}
+  h1{margin:0 0 4px;font-size:1.7rem}
+  h2{margin:0 0 10px;font-size:1.1rem;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  p{margin:0 0 8px;color:var(--dim)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px;margin-top:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  table{width:100%;border-collapse:collapse}
+  td{padding:3px 0;vertical-align:top;border-bottom:1px solid rgba(255,255,255,.05)}
+  td:first-child{color:var(--dim);width:48%;padding-right:12px}
+  .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+  button{font:inherit;color:var(--fg);background:#222a35;border:2px solid var(--line);border-radius:10px;padding:10px 18px;margin:4px 8px 4px 0}
+  button:focus,button:hover{outline:none;border-color:var(--acc);background:#2a3442}
+  .pads{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:8px}
+  .btn{border:2px solid var(--line);border-radius:8px;text-align:center;padding:6px 0;font-size:.8rem;color:var(--dim)}
+  .btn.on{background:var(--acc);border-color:var(--acc);color:#04101f;font-weight:700}
+  #log{height:210px;overflow:hidden;font:15px/1.35 ui-monospace,Consolas,monospace;color:#cfe0f2;white-space:pre-wrap}
+  #report{width:100%;height:420px;background:#0b0d10;color:#cfe0f2;border:1px solid var(--line);border-radius:10px;font:15px/1.35 ui-monospace,Consolas,monospace;padding:10px}
+  #hint{position:fixed;right:4vw;bottom:5vh;max-width:60vw;background:#ffc857;color:#201600;border-radius:14px;padding:16px 22px;font-weight:700;box-shadow:0 10px 40px rgba(0,0,0,.5);opacity:0;transform:translateY(12px);transition:opacity .25s,transform .25s;pointer-events:none}
+  #hint.show{opacity:1;transform:none}
+  #stage{width:320px;height:180px;background:#000;border-radius:8px;display:block;margin-top:8px}
+  video{position:absolute;width:2px;height:2px;left:0;top:0}
+</style>
+</head>
+<body>
+<h1>TV / Xbox diagnostic</h1>
+<p>Open this on the console. In Edge press Menu, switch to gamepad mode, then press buttons. Everything below updates live. At the bottom there is a report you can take a screenshot of.</p>
+
+<div class="grid">
+  <section class="card"><h2>Browser</h2><table id="env"></table></section>
+  <section class="card"><h2>Features</h2><table id="feat"></table></section>
+
+  <section class="card">
+    <h2>Gamepad</h2>
+    <p id="padstate" class="warn">No gamepad seen yet. Press any button (and enable gamepad mode in the Edge menu).</p>
+    <table id="padinfo"></table>
+    <div class="pads" id="btns"></div>
+    <p style="margin-top:10px">Axes: <span id="axes">-</span></p>
+  </section>
+
+  <section class="card">
+    <h2>Input log (last events)</h2>
+    <div id="log"></div>
+    <p>Mouse/cursor moves seen: <b id="moves">0</b> &middot; key events: <b id="keys">0</b></p>
+  </section>
+
+  <section class="card">
+    <h2>Performance</h2>
+    <table id="perf"></table>
+    <button id="stress">Run 5s GPU stress test</button>
+    <button id="css">Run 5s CSS animation test</button>
+    <canvas id="stage" width="640" height="360"></canvas>
+  </section>
+
+  <section class="card">
+    <h2>Actions</h2>
+    <button id="fs">Try fullscreen</button>
+    <button id="wl">Try wake lock</button>
+    <button id="vib">Try vibration</button>
+    <button id="vfc">Test video frame callback</button>
+    <table id="act"></table>
+  </section>
+
+  <section class="card" style="grid-column:1/-1">
+    <h2>Report</h2>
+    <textarea id="report" readonly></textarea>
+  </section>
+</div>
+
+<div id="hint">Hold Select / View to leave gamepad mode</div>
+<video id="vid" muted playsinline></video>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var report = { when: new Date().toISOString() };
+
+  function row(table, name, value, cls) {
+    var tr = document.createElement('tr');
+    var a = document.createElement('td'); a.textContent = name;
+    var b = document.createElement('td'); b.textContent = String(value); if (cls) b.className = cls;
+    tr.appendChild(a); tr.appendChild(b); table.appendChild(tr);
+  }
+  function setRow(table, key, name, value, cls) {
+    var tr = table.querySelector('tr[data-k="' + key + '"]');
+    if (!tr) { row(table, name, value, cls); tr = table.lastChild; tr.setAttribute('data-k', key); return; }
+    tr.children[1].textContent = String(value); tr.children[1].className = cls || '';
+  }
+  function yn(v) { return v ? 'yes' : 'no'; }
+
+  // ---- environment ----
+  var env = $('env');
+  var ua = navigator.userAgent;
+  row(env, 'User agent', ua);
+  row(env, 'Looks like Xbox', yn(/xbox/i.test(ua)), /xbox/i.test(ua) ? 'ok' : 'warn');
+  row(env, 'Window size', innerWidth + ' x ' + innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x');
+  row(env, 'Screen', screen.width + ' x ' + screen.height);
+  row(env, 'CPU threads', navigator.hardwareConcurrency || 'unknown');
+  row(env, 'Device memory (GB)', navigator.deviceMemory || 'unknown');
+  report.ua = ua; report.window = innerWidth + 'x' + innerHeight + '@' + (window.devicePixelRatio || 1);
+  report.threads = navigator.hardwareConcurrency || null; report.memoryGB = navigator.deviceMemory || null;
+
+  // ---- feature detection ----
+  var feat = $('feat');
+  var glInfo = (function () {
+    try {
+      var c = document.createElement('canvas');
+      var gl2 = c.getContext('webgl2');
+      var gl = gl2 || c.getContext('webgl') || c.getContext('experimental-webgl');
+      if (!gl) return { v: 'none' };
+      var ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return { v: gl2 ? 'WebGL 2' : 'WebGL 1', renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'hidden', maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE) };
+    } catch (e) { return { v: 'error: ' + e.message }; }
+  })();
+  var video = $('vid');
+  var features = [
+    ['Fullscreen API', !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)],
+    ['Video frame callback (Kawarp needs it)', 'requestVideoFrameCallback' in HTMLVideoElement.prototype],
+    ['Wake Lock', !!(navigator.wakeLock && navigator.wakeLock.request)],
+    ['Gamepad API', !!navigator.getGamepads],
+    ['Vibration', !!navigator.vibrate],
+    ['MediaSource (hls.js)', !!(window.MediaSource || window.ManagedMediaSource)],
+    ['Native HLS', !!video.canPlayType('application/vnd.apple.mpegurl')],
+    ['MP4 / H.264 (Canvas videos)', !!video.canPlayType('video/mp4; codecs="avc1.42E01E"')],
+    ['canvas.captureStream', !!HTMLCanvasElement.prototype.captureStream],
+    ['CSS backdrop-filter', !!(window.CSS && CSS.supports && (CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)')))],
+    ['Pointer events', !!window.PointerEvent],
+    ['localStorage', (function () { try { localStorage.setItem('t', '1'); localStorage.removeItem('t'); return true; } catch (e) { return false; } })()]
+  ];
+  report.features = {};
+  features.forEach(function (f) { row(feat, f[0], yn(f[1]), f[1] ? 'ok' : 'bad'); report.features[f[0]] = f[1]; });
+  row(feat, 'WebGL', glInfo.v, glInfo.v === 'none' ? 'bad' : 'ok');
+  if (glInfo.renderer) row(feat, 'GPU', glInfo.renderer);
+  report.webgl = glInfo;
+
+  // ---- input log ----
+  var logEl = $('log'), lines = [];
+  function log(text) {
+    lines.push(((performance.now() / 1000).toFixed(1) + 's ').padStart(8) + text);
+    if (lines.length > 13) lines.shift();
+    logEl.textContent = lines.join('\n');
+  }
+  var moves = 0, keyCount = 0;
+  var lastMoveLog = 0;
+  window.addEventListener('mousemove', function () {
+    moves++; $('moves').textContent = moves;
+    var now = performance.now();
+    if (now - lastMoveLog > 1500) { lastMoveLog = now; log('cursor moved (cursor mode?)'); }
+  });
+  function onKey(e) {
+    keyCount++; $('keys').textContent = keyCount;
+    log(e.type + ' key=' + e.key + ' code=' + e.code + (e.keyCode ? ' (' + e.keyCode + ')' : ''));
+    if (e.type === 'keydown') { report.lastKeys = (report.lastKeys || []).concat(e.key).slice(-12); }
+  }
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKey);
+  window.addEventListener('click', function () { log('click'); });
+  window.addEventListener('gamepadconnected', function (e) { log('gamepadconnected: ' + e.gamepad.id); });
+  window.addEventListener('gamepaddisconnected', function () { log('gamepaddisconnected'); });
+
+  // ---- gamepad ----
+  var NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'Home'];
+  var btnEls = [];
+  var pads = $('btns');
+  NAMES.forEach(function (n) { var d = document.createElement('div'); d.className = 'btn'; d.textContent = n; pads.appendChild(d); btnEls.push(d); });
+  var padInfo = $('padinfo');
+  var prev = [];
+  var seenButtons = {};
+  var bTimes = [], bDownAt = 0, hintTimer = 0;
+  var hintShown = false;
+  function showHint(why) {
+    var h = $('hint'); h.classList.add('show');
+    if (!hintShown) { hintShown = true; report.hintTriggeredBy = why; }
+    log('HINT shown (' + why + ')');
+    clearTimeout(hintTimer); hintTimer = setTimeout(function () { h.classList.remove('show'); }, 4500);
+  }
+  function pollPads() {
+    var list = navigator.getGamepads ? navigator.getGamepads() : [];
+    var pad = null;
+    for (var i = 0; i < list.length; i++) if (list[i]) { pad = list[i]; break; }
+    if (pad) {
+      if (!report.gamepad) {
+        report.gamepad = { id: pad.id, mapping: pad.mapping || '(none)', buttons: pad.buttons.length, axes: pad.axes.length };
+        $('padstate').textContent = 'Gamepad detected. Press buttons to see them light up.';
+        $('padstate').className = 'ok';
+        padInfo.innerHTML = '';
+        row(padInfo, 'Id', pad.id); row(padInfo, 'Mapping', pad.mapping || '(none, not "standard")', pad.mapping === 'standard' ? 'ok' : 'warn');
+        row(padInfo, 'Buttons / axes', pad.buttons.length + ' / ' + pad.axes.length);
+        log('gamepad: ' + pad.id);
+      }
+      for (var b = 0; b < pad.buttons.length; b++) {
+        var pressed = pad.buttons[b].pressed || pad.buttons[b].value > 0.6;
+        if (btnEls[b]) btnEls[b].classList.toggle('on', pressed);
+        if (pressed && !prev[b]) {
+          var name = NAMES[b] || ('#' + b);
+          seenButtons[name] = true;
+          report.buttonsSeen = Object.keys(seenButtons);
+          log('button down: ' + name + ' (index ' + b + ')');
+          if (b === 1) {
+            var now = performance.now();
+            bDownAt = now;
+            bTimes.push(now);
+            bTimes = bTimes.filter(function (t) { return now - t < 2000; });
+            if (bTimes.length >= 3) { showHint('B pressed 3x'); bTimes = []; }
+          }
+        }
+        if (!pressed && prev[b] && b === 1) bDownAt = 0;
+        prev[b] = pressed;
+      }
+      if (bDownAt && performance.now() - bDownAt > 1200) { showHint('B held'); bDownAt = 0; }
+      var ax = [];
+      for (var a = 0; a < pad.axes.length; a++) ax.push(pad.axes[a].toFixed(2));
+      $('axes').textContent = ax.join('  ');
+    }
+    requestAnimationFrame(pollPads);
+  }
+  requestAnimationFrame(pollPads);
+
+  // ---- fps ----
+  var perf = $('perf');
+  var frames = 0, last = performance.now();
+  (function loop() {
+    frames++;
+    var now = performance.now();
+    if (now - last >= 1000) {
+      setRow(perf, 'fps', 'Idle page fps', Math.round(frames * 1000 / (now - last)));
+      frames = 0; last = now;
+    }
+    requestAnimationFrame(loop);
+  })();
+
+  // ---- GPU stress: a full-screen shader with a lot of per-pixel work, like Kawarp's warp ----
+  $('stress').addEventListener('click', function () {
+    var canvas = $('stage');
+    var gl = canvas.getContext('webgl');
+    if (!gl) { setRow(perf, 'gpu', 'GPU stress', 'no WebGL', 'bad'); return; }
+    var vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+    var fs = 'precision mediump float;uniform float t;void main(){vec2 uv=gl_FragCoord.xy/vec2(640.,360.);float v=0.;for(int i=0;i<40;i++){float f=float(i);v+=sin(uv.x*(6.+f)+t+f)*cos(uv.y*(5.+f*.7)-t*.7);}gl_FragColor=vec4(.5+.5*sin(v),.5+.5*cos(v*.8),.5+.5*sin(v*1.3),1.);}';
+    function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+    var prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    var tl = gl.getUniformLocation(prog, 't');
+    var start = performance.now(), n = 0;
+    setRow(perf, 'gpu', 'GPU stress', 'running...', 'warn');
+    (function draw() {
+      var el = (performance.now() - start) / 1000;
+      gl.uniform1f(tl, el); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); n++;
+      if (el < 5) requestAnimationFrame(draw);
+      else {
+        var fps = Math.round(n / el);
+        setRow(perf, 'gpu', 'GPU stress (40-layer shader)', fps + ' fps', fps >= 50 ? 'ok' : fps >= 25 ? 'warn' : 'bad');
+        report.gpuStressFps = fps; refreshReport();
+      }
+    })();
+  });
+
+  // ---- CSS animation: many moving, blurred, transformed elements like the lyric lines ----
+  $('css').addEventListener('click', function () {
+    var host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;opacity:.25;overflow:hidden';
+    for (var i = 0; i < 40; i++) {
+      var d = document.createElement('div');
+      d.style.cssText = 'position:absolute;left:' + (i * 2.4) + '%;top:' + (i * 2) + '%;font-size:40px;white-space:nowrap;filter:blur(' + (i % 5) + 'px);will-change:transform';
+      d.textContent = 'lyric line number ' + i + ' goes here';
+      host.appendChild(d);
+    }
+    document.body.appendChild(host);
+    var start = performance.now(), n = 0;
+    setRow(perf, 'css', 'CSS animation test', 'running...', 'warn');
+    (function tick() {
+      var el = (performance.now() - start) / 1000;
+      for (var j = 0; j < host.children.length; j++) host.children[j].style.transform = 'translate(' + Math.sin(el * 2 + j) * 60 + 'px,' + Math.cos(el * 1.5 + j) * 30 + 'px) scale(' + (1 + Math.sin(el + j) * .08) + ')';
+      n++;
+      if (el < 5) requestAnimationFrame(tick);
+      else {
+        host.remove();
+        var fps = Math.round(n / el);
+        setRow(perf, 'css', 'CSS animation (40 blurred lines)', fps + ' fps', fps >= 50 ? 'ok' : fps >= 25 ? 'warn' : 'bad');
+        report.cssFps = fps; refreshReport();
+      }
+    })();
+  });
+
+  // ---- actions ----
+  var act = $('act');
+  $('fs').addEventListener('click', function () {
+    var el = document.documentElement;
+    var fn = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!fn) { setRow(act, 'fs', 'Fullscreen', 'not supported', 'bad'); report.fullscreen = 'unsupported'; refreshReport(); return; }
+    var p = fn.call(el);
+    Promise.resolve(p).then(function () { setRow(act, 'fs', 'Fullscreen', 'worked', 'ok'); report.fullscreen = 'ok'; refreshReport(); })
+      .catch(function (e) { setRow(act, 'fs', 'Fullscreen', 'refused: ' + e.message, 'bad'); report.fullscreen = 'refused: ' + e.message; refreshReport(); });
+  });
+  $('wl').addEventListener('click', function () {
+    if (!navigator.wakeLock) { setRow(act, 'wl', 'Wake lock', 'not supported', 'bad'); report.wakeLock = 'unsupported'; refreshReport(); return; }
+    navigator.wakeLock.request('screen').then(function () { setRow(act, 'wl', 'Wake lock', 'granted', 'ok'); report.wakeLock = 'ok'; refreshReport(); })
+      .catch(function (e) { setRow(act, 'wl', 'Wake lock', 'refused: ' + e.message, 'bad'); report.wakeLock = 'refused: ' + e.message; refreshReport(); });
+  });
+  $('vib').addEventListener('click', function () {
+    var ok = !!navigator.vibrate && navigator.vibrate(200);
+    var pad = (navigator.getGamepads && navigator.getGamepads()[0]) || null;
+    var rumble = !!(pad && pad.vibrationActuator && pad.vibrationActuator.playEffect);
+    if (rumble) { pad.vibrationActuator.playEffect('dual-rumble', { duration: 300, strongMagnitude: .6, weakMagnitude: .6 }).catch(function () {}); }
+    setRow(act, 'vib', 'Vibration', 'navigator.vibrate: ' + yn(ok) + ', controller rumble: ' + yn(rumble), rumble || ok ? 'ok' : 'warn');
+    report.vibration = { navigator: ok, controllerRumble: rumble }; refreshReport();
+  });
+
+  // Does the frame callback keep firing when the video is visible, at opacity 0, and display:none?
+  $('vfc').addEventListener('click', function () {
+    if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype) || !HTMLCanvasElement.prototype.captureStream) {
+      setRow(act, 'vfc', 'Frame callback test', 'needs requestVideoFrameCallback + captureStream', 'bad');
+      report.frameCallback = 'unsupported'; refreshReport(); return;
+    }
+    var c = document.createElement('canvas'); c.width = 160; c.height = 90;
+    var ctx = c.getContext('2d'); var stream = c.captureStream(30);
+    var timer = setInterval(function () { ctx.fillStyle = 'hsl(' + (performance.now() / 10 % 360) + ',80%,50%)'; ctx.fillRect(0, 0, 160, 90); }, 33);
+    var v = video; v.srcObject = stream; v.muted = true;
+    var count = 0;
+    function arm() { v.requestVideoFrameCallback(function () { count++; arm(); }); }
+    arm();
+    v.play().catch(function () {});
+    var results = {};
+    function phase(name, style, next) {
+      v.style.cssText = style; count = 0;
+      setTimeout(function () { results[name] = count; next(); }, 1500);
+    }
+    setRow(act, 'vfc', 'Frame callback test', 'running (6s)...', 'warn');
+    phase('visible', '', function () {
+      phase('opacity0', 'opacity:0', function () {
+        phase('visibilityHidden', 'visibility:hidden', function () {
+          phase('displayNone', 'display:none', function () {
+            clearInterval(timer); v.style.cssText = ''; v.srcObject = null;
+            var txt = 'frames in 1.5s: visible ' + results.visible + ', opacity0 ' + results.opacity0 + ', visibility:hidden ' + results.visibilityHidden + ', display:none ' + results.displayNone;
+            setRow(act, 'vfc', 'Frame callback test', txt, results.opacity0 > 5 ? 'ok' : 'bad');
+            report.frameCallback = results; refreshReport();
+          });
+        });
+      });
+    });
+  });
+
+  // ---- report ----
+  function refreshReport() { $('report').value = JSON.stringify(report, null, 1); }
+  setInterval(refreshReport, 1500);
+  refreshReport();
+})();
+</script>
+</body>
+</html>
