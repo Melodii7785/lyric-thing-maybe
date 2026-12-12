@@ -16,6 +16,7 @@ import { Rhythm, buildMusicHapticScore } from './renderer/haptics/MusicHapticSco
 import { pulseToPattern } from './renderer/haptics/VibrationPatterns.ts';
 import { createNowbar } from './nowbar.js';
 import { createMobilePlayer } from './mobile-player.js';
+import { createFullscreen } from './fullscreen.js';
 
 const $ = id => document.getElementById(id);
 let poller = null;
@@ -147,6 +148,7 @@ const mobilePlayer = createMobilePlayer({
   onMotionVideo: (video, final) => handlePhoneMotion(video, final),
   openSettings: () => { const d = $('appearance-settings'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
 });
+const fullscreenView = createFullscreen({ $ });
 // What the phone player's big cover hides. While it covers the lyrics there is no point animating
 // them, and while a Canvas covers everything the background shader has nothing to show either.
 // On phones the player owns the only motion video, shared by Kawarp and the big cover, so the

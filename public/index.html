@@ -420,6 +420,37 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
 #mobile-debug-entry input:focus{border-color:#777}
 #mobile-debug-entry-status{min-height:1.3em;margin:5px 0 0;color:#777;font-size:.72rem}
 @media(max-width:600px){#mobile-debug-entry{display:block}}
+/* ---- fullscreen / cinema view ---- */
+.fs-open-btn{display:none}
+@media(min-width:901px){
+  .fs-open-btn{display:inline-block;margin:0 0 10px}
+}
+#fs-close{display:none}
+body.fs-open{overflow:hidden;padding:0!important;max-width:none!important;overscroll-behavior:none}
+body.fs-open.fs-idle{cursor:none}
+body.fs-open > :not(#dynamic-background):not(.panel){display:none!important}
+body.fs-open .panel{margin:0;padding:0}
+body.fs-open .panel > :not(#lyrics-panel){display:none!important}
+body.fs-open #lyrics-panel{position:fixed;inset:0;z-index:20;margin:0;padding:0;border:0;max-width:none;display:flex;flex-direction:row;align-items:center;container-type:size;--fs-controls:0;--fs-art:1}
+body.fs-open #lyrics-panel > :not(#nowbar):not(#lyrics):not(#fs-close){display:none!important}
+body.fs-open.fs-active #lyrics-panel{--fs-controls:.65;--fs-art:.78}
+body.fs-open.fs-hover #lyrics-panel{--fs-controls:.985;--fs-art:.55}
+/* The artwork block: same proportions as the original's NowBar, on the side the NowBar is set to. */
+body.fs-open #nowbar{position:relative;top:auto;right:auto;order:2;flex:none;width:calc(min(30cqw,52cqh)*1.1);margin:0 8cqw 0 2cqw;align-self:center}
+body.fs-open #lyrics-panel.nb-left #nowbar{order:0;margin:0 2cqw 0 8cqw}
+body.fs-open #nowbar .nb-media{box-shadow:0 2.4cqw 6cqw rgba(0,0,0,.35)}
+body.fs-open #nowbar .nb-media img,body.fs-open #nowbar .nb-media video{filter:brightness(var(--fs-art));transition:filter .6s ease}
+body.fs-open .nb-toggle,body.fs-open .nb-swap{display:none!important}
+body.fs-open .nb-overlay{opacity:var(--fs-controls);transition:opacity .6s ease}
+body.fs-open .nb-overlay>*{visibility:visible;pointer-events:auto}
+body.fs-open:not(.fs-active):not(.fs-hover) .nb-overlay>*{pointer-events:none}
+body.fs-open .nb-heart[hidden]{display:none}
+body.fs-open #lyrics{order:1;flex:1;min-width:0;height:100cqh;max-height:none;margin:0;padding:0 2cqw;grid-column:auto;grid-row:auto;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 9%,#000 91%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 9%,#000 91%,transparent 100%)}
+body.fs-open #lyrics{--lyrics-anchor:.5}
+body.fs-open #fs-close{display:flex;position:absolute;top:max(2.2cqh,14px);right:max(2cqw,16px);z-index:5;width:46px;height:46px;align-items:center;justify-content:center;color:#fff;background:rgba(20,20,24,.45)!important;border:0!important;border-radius:99px!important;padding:0!important;opacity:var(--fs-controls);transition:opacity .6s ease;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+body.fs-open #fs-close svg{width:20px;height:20px}
+body.fs-open:not(.fs-active):not(.fs-hover) #fs-close{pointer-events:none}
+@media(prefers-reduced-motion:reduce){body.fs-open .nb-overlay,body.fs-open #fs-close,body.fs-open #nowbar .nb-media img{transition:none}}
 </style>
 </head>
 <body>
@@ -489,6 +520,8 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{ou
   </div>
   <div id="lyrics-panel" hidden>
     <button type="button" id="mp-open" class="mp-open-btn secondary">open the phone player</button>
+    <button type="button" id="fs-open" class="fs-open-btn secondary">fullscreen view</button>
+    <button type="button" id="fs-close" aria-label="Leave fullscreen view" title="Leave fullscreen view"></button>
     <h2>THE WORDS™</h2>
     <p id="lyrics-meta">the lyrics are in the microwave. one moment…</p>
     <aside class="nowbar" id="nowbar" hidden aria-label="Now playing">
