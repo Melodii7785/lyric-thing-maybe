@@ -451,17 +451,20 @@ body.fs-open #fs-close{display:flex;position:absolute;top:max(2.2cqh,14px);right
 body.fs-open #fs-close svg{width:20px;height:20px}
 body.fs-open:not(.fs-active):not(.fs-hover) #fs-close{pointer-events:none}
 @media(prefers-reduced-motion:reduce){body.fs-open .nb-overlay,body.fs-open #fs-close,body.fs-open #nowbar .nb-media img{transition:none}}
-/* "what are you watching on?" prompt: big targets, readable from a sofa, works with a D-pad. */
-body > #fs-device.fs-device{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);padding:4vh 4vw}
+/* "what are you watching on?" prompt: same look as the rest of the site (square corners, hairline
+   borders, the red accent), with targets big enough for a sofa and a D-pad. */
+body > #fs-device.fs-device{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(10,10,12,.82);padding:4vh 4vw}
 body > #fs-device.fs-device[hidden]{display:none}
-.fs-device-card{width:min(960px,100%);background:#15171c;border:1px solid #333;border-radius:18px;padding:clamp(20px,4vh,40px);color:#fff}
-.fs-device-card h2{margin:0 0 8px;font-size:clamp(1.4rem,4vh,2.2rem);color:#fff}
-.fs-device-card p{margin:0 0 20px;color:#aab;font-size:clamp(1rem,2.6vh,1.35rem);line-height:1.4}
-.fs-device-choices{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.fs-device-choices button{display:flex;flex-direction:column;gap:8px;text-align:left;min-height:120px;padding:18px 20px;font:inherit;color:#fff;background:#222833;border:3px solid #333b49;border-radius:14px;cursor:pointer}
-.fs-device-choices strong{font-size:clamp(1.1rem,3vh,1.6rem)}
-.fs-device-choices span{color:#aab;font-size:clamp(.9rem,2.3vh,1.2rem);line-height:1.35}
-.fs-device-choices button:focus,.fs-device-choices button:hover{outline:none;border-color:#6aa9ff;background:#2b3444}
+.fs-device-card{width:min(900px,100%);background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--accent);padding:clamp(20px,4vh,36px);color:var(--text)}
+.fs-device-card .eyebrow{margin-bottom:6px}
+.fs-device-card h2{margin:0 0 10px;font-size:clamp(1.6rem,5vh,2.6rem);line-height:1.05;letter-spacing:-.05em;font-weight:850;color:#e5e5e5}
+.fs-device-card p{margin:0 0 22px;color:var(--muted);font-size:clamp(1rem,2.6vh,1.25rem);line-height:1.6}
+.fs-device-choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fs-device-choices button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;min-height:120px;padding:16px 18px;font:inherit;color:var(--text);background:transparent;border:1px solid #555;border-radius:0;cursor:pointer}
+.fs-device-choices strong{font-size:clamp(1.05rem,3vh,1.45rem);font-weight:800;letter-spacing:-.02em;color:#fff}
+.fs-device-choices span{color:var(--muted);font-size:clamp(.9rem,2.3vh,1.1rem);line-height:1.45;font-weight:400}
+.fs-device-choices button:hover{border-color:var(--accent-hot);filter:none}
+.fs-device-choices button:focus,.fs-device-choices button:focus-visible{outline:2px solid var(--accent-hot);outline-offset:3px;border-color:var(--accent-hot);background:rgba(255,4,54,.08)}
 @media(max-width:700px){.fs-device-choices{grid-template-columns:1fr}}
 body > #fs-toast{position:fixed;left:50%;bottom:6vh;z-index:120;transform:translate(-50%,12px);max-width:80vw;padding:.7em 1.3em;border-radius:99px;background:rgba(20,22,28,.82);color:#fff;font:700 clamp(1rem,3vh,1.6rem)/1.2 "SF Pro Display","Roboto Flex",Arial,sans-serif;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 body > #fs-toast.fs-toast-on{opacity:1;transform:translate(-50%,0)}
@@ -470,8 +473,9 @@ body > #fs-toast.fs-toast-on{opacity:1;transform:translate(-50%,0)}
 <body>
 <div id="fs-device" class="fs-device" role="dialog" aria-modal="true" aria-labelledby="fs-device-title" hidden>
   <div class="fs-device-card">
+    <div class="eyebrow">one quick question</div>
     <h2 id="fs-device-title">what are you watching on?</h2>
-    <p>this only changes how heavy things are. you can change it later in the appearance settings.</p>
+    <p>this only changes how heavy things are. you can change it any time in the appearance settings.</p>
     <div class="fs-device-choices">
       <button type="button" id="fs-device-computer"><strong>a computer</strong><span>animated covers and every effect stay on</span></button>
       <button type="button" id="fs-device-console"><strong>a console or something with little memory</strong><span>still covers only, so it does not run out of memory</span></button>
