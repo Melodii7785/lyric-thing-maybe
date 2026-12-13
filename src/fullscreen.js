@@ -14,6 +14,7 @@ export function createFullscreen(deps) {
   let idleTimer = 0;
   let overMedia = false;
   let wakeLock = null;
+  let pinned = false; // controls kept on screen (set from a gamepad's B button)
 
   $('fs-close').innerHTML = CLOSE_ICON;
 
@@ -41,7 +42,13 @@ export function createFullscreen(deps) {
     setActive(true);
     window.clearTimeout(idleTimer);
     // Over the artwork the controls stay; elsewhere they fade once the pointer is still.
-    if (!overMedia) idleTimer = window.setTimeout(() => setActive(false), IDLE_MS);
+    if (!overMedia && !pinned) idleTimer = window.setTimeout(() => setActive(false), IDLE_MS);
+  }
+  function setPinned(next) {
+    pinned = !!next;
+    window.clearTimeout(idleTimer);
+    if (!isOpen) return;
+    if (pinned) setActive(true); else poke();
   }
   document.addEventListener('pointermove', poke, { passive: true });
   document.addEventListener('pointerdown', poke, { passive: true });
@@ -112,6 +119,7 @@ export function createFullscreen(deps) {
     isOpen = false;
     window.clearTimeout(idleTimer);
     overMedia = false;
+    pinned = false;
     body.classList.remove('fs-open', 'fs-active', 'fs-hover', 'fs-idle');
     markPage();
     releaseWake();
@@ -139,5 +147,5 @@ export function createFullscreen(deps) {
   // The phone player has its own full-screen page.
   window.matchMedia('(max-width:900px)').addEventListener?.('change', event => { if (event.matches && isOpen) void close(); });
 
-  return { open, close, toggle, poke, isOpen: () => isOpen };
+  return { open, close, toggle, poke, setPinned, isPinned: () => pinned, isOpen: () => isOpen };
 }

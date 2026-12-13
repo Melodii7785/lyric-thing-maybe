@@ -17,6 +17,7 @@ import { pulseToPattern } from './renderer/haptics/VibrationPatterns.ts';
 import { createNowbar } from './nowbar.js';
 import { createMobilePlayer } from './mobile-player.js';
 import { createFullscreen } from './fullscreen.js';
+import { createGamepadControls } from './gamepad.js';
 
 const $ = id => document.getElementById(id);
 let poller = null;
@@ -159,6 +160,26 @@ const fullscreenView = createFullscreen({
   getDeviceClass: () => deviceClass,
   setDeviceClass: value => setDeviceClass(value),
   suggestConsole: () => (navigator.deviceMemory || 8) <= 2,
+});
+// Lyric timing offset (ms), nudged from the gamepad: positive shows lines sooner, negative later.
+const OFFSET_KEY = 'lyricthing.lyricOffsetMs';
+let lyricOffsetMs = 0;
+try { lyricOffsetMs = Math.max(-2000, Math.min(2000, Number(localStorage.getItem(OFFSET_KEY)) || 0)); } catch {}
+const lyricPositionMs = () => Math.max(0, Math.round(currentPlaybackSeconds() * 1000 + lyricOffsetMs));
+function adjustLyricOffset(delta){
+  lyricOffsetMs = Math.max(-2000, Math.min(2000, lyricOffsetMs + delta));
+  try { localStorage.setItem(OFFSET_KEY, String(lyricOffsetMs)); } catch {}
+  if(lyricOffsetMs === 0) return 'lyric timing: normal';
+  return 'lyric timing: ' + Math.abs(lyricOffsetMs) + ' ms ' + (lyricOffsetMs > 0 ? 'sooner' : 'later');
+}
+createGamepadControls({
+  $,
+  fullscreen: fullscreenView,
+  click: id => $(id).click(),
+  seekTo: position => seekToMs(position),
+  getPositionMs: () => currentPlaybackSeconds() * 1000,
+  getDurationMs: () => trackDurationMs,
+  adjustLyricOffset,
 });
 // What the phone player's big cover hides. While it covers the lyrics there is no point animating
 // them, and while a Canvas covers everything the background shader has nothing to show either.
@@ -1135,7 +1156,7 @@ function renderSpicyLyricsWithSelectedRenderer(){
       savedLyricsZoom=lyricsZoom;
       applyLyricsZoom();
       applyOriginalAppearance();
-      originalSpicyEngine.setPosition(Math.round(currentPlaybackSeconds()*1000));
+      originalSpicyEngine.setPosition(lyricPositionMs());
       $('lyrics-meta').textContent+=' · rendered by ✨ le port ✨';
     }catch(error){
       console.error('[Original Spicy renderer failed]',error);
@@ -1457,7 +1478,7 @@ function loadIntoAMLL(){
       isDuet:line.isDuet===true
     };
   });
-  const currentTime=Math.round(currentPlaybackSeconds()*1000);
+  const currentTime=lyricPositionMs();
   amllPlayer.setLyricLines(amllLines,currentTime);
   amllPlayer.setCurrentTime(currentTime,true);
   if(isPlaying) amllPlayer.resume(); else amllPlayer.pause();
@@ -1467,7 +1488,7 @@ function currentPlaybackSeconds(){
 }
 function updateActiveLyric(){
   if(!amllPlayer || $('lyrics-panel').hidden) return;
-  amllPlayer.setCurrentTime(Math.round(currentPlaybackSeconds()*1000));
+  amllPlayer.setCurrentTime(lyricPositionMs());
 }
 let availableDevices = [];
 let selectedDeviceId = '';
@@ -1933,14 +1954,14 @@ function animateAMLL(frameTime){
     renderMotionDebug();
   }
   if(lyricRendererMode==='port' && originalSpicyEngine && !lyricsCovered){
-    const position=Math.round(currentPlaybackSeconds()*1000);
+    const position=lyricPositionMs();
     originalSpicyEngine.setPosition(position);
     setOriginalSpicyLyricsTime(position);
     animateOriginalSpicyLyrics(position);
     QueueForceScroll();
   }
   if(amllPlayer){
-    amllPlayer.setCurrentTime(Math.round(currentPlaybackSeconds()*1000));
+    amllPlayer.setCurrentTime(lyricPositionMs());
     renderProgress();
     amllPlayer.update(delta);
   }

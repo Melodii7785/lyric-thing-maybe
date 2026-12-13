@@ -22,6 +22,7 @@ there are currently two renderer paths:
 
 - **original spicy lyrics** — the original Spicy Lyrics renderer, ported into this here website. this is the preferred renderer.
 - **the desktop NowBar** — the artwork, controls, timeline, volume and heart are adapted from the Spicy Lyrics NowBar (AGPL-3.0). hearts and volume need a fresh Spotify login once, because they ask for the library scopes.
+- **the fullscreen view** — the "fullscreen view" button (or `F`) puts the artwork beside full-height lyrics, with the controls fading in when you move the pointer. the layout and fade levels follow the Spicy Lyrics fullscreen view (AGPL-3.0). the first time, it asks whether this is a computer or a console / low-memory device; a console keeps the covers still. with a controller in gamepad mode: A play/pause, B show or hide the controls, X like, Y fullscreen on/off, LB/RB previous/next, LT resync, D-pad left/right ∓10 seconds, D-pad up/down nudge lyric timing by 50 ms.
 - **amll** — Apple Music Like Lyrics, used as the alternative renderer and for lyric results that don't use the Spicy Lyrics format.
 
 the original Spicy Lyrics renderer handles the Spicy Lyrics response types directly. other lyric formats, including lrc.red results, can use AMLL instead. if the original renderer has a problem, lyric thing can fall back to AMLL.

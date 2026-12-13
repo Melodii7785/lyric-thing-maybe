@@ -463,6 +463,8 @@ body > #fs-device.fs-device[hidden]{display:none}
 .fs-device-choices span{color:#aab;font-size:clamp(.9rem,2.3vh,1.2rem);line-height:1.35}
 .fs-device-choices button:focus,.fs-device-choices button:hover{outline:none;border-color:#6aa9ff;background:#2b3444}
 @media(max-width:700px){.fs-device-choices{grid-template-columns:1fr}}
+body > #fs-toast{position:fixed;left:50%;bottom:6vh;z-index:120;transform:translate(-50%,12px);max-width:80vw;padding:.7em 1.3em;border-radius:99px;background:rgba(20,22,28,.82);color:#fff;font:700 clamp(1rem,3vh,1.6rem)/1.2 "SF Pro Display","Roboto Flex",Arial,sans-serif;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+body > #fs-toast.fs-toast-on{opacity:1;transform:translate(-50%,0)}
 </style>
 </head>
 <body>
@@ -476,6 +478,7 @@ body > #fs-device.fs-device[hidden]{display:none}
     </div>
   </div>
 </div>
+<div id="fs-toast" role="status" aria-live="polite"></div>
 <div id="dynamic-background" aria-hidden="true"><canvas id="kawarp-background"></canvas></div>
 <div class="eyebrow">hi. hello. welcome.</div>
 <h1>lyric thing™</h1>
