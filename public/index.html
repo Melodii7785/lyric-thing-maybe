@@ -431,7 +431,7 @@ body.fs-open.fs-idle{cursor:none}
 body.fs-open > :not(#dynamic-background):not(.panel){display:none!important}
 body.fs-open .panel{margin:0;padding:0}
 body.fs-open .panel > :not(#lyrics-panel){display:none!important}
-body.fs-open #lyrics-panel{position:fixed;inset:0;z-index:20;margin:0;padding:0;border:0;max-width:none;display:flex;flex-direction:row;align-items:center;container-type:size;--fs-controls:0;--fs-art:1}
+body.fs-open #lyrics-panel{position:fixed;inset:0;z-index:20;margin:0;padding:0;border:0;max-width:none;display:flex;flex-direction:row;align-items:center;column-gap:0;container-type:size;--fs-controls:0;--fs-art:1}
 body.fs-open #lyrics-panel > :not(#nowbar):not(#lyrics):not(#fs-close){display:none!important}
 body.fs-open.fs-active #lyrics-panel{--fs-controls:.65;--fs-art:.78}
 body.fs-open.fs-hover #lyrics-panel{--fs-controls:.985;--fs-art:.55}
@@ -445,8 +445,12 @@ body.fs-open .nb-overlay{opacity:var(--fs-controls);transition:opacity .6s ease}
 body.fs-open .nb-overlay>*{visibility:visible;pointer-events:auto}
 body.fs-open:not(.fs-active):not(.fs-hover) .nb-overlay>*{pointer-events:none}
 body.fs-open .nb-heart[hidden]{display:none}
-body.fs-open #lyrics{order:1;flex:1;min-width:0;height:100cqh;max-height:none;margin:0;padding:0 2cqw;grid-column:auto;grid-row:auto;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 9%,#000 91%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 9%,#000 91%,transparent 100%)}
+body.fs-open #lyrics{order:1;flex:1;min-width:0;height:100cqh;max-height:none;margin:0;padding:0;grid-column:auto;grid-row:auto;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 9%,#000 91%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 9%,#000 91%,transparent 100%)}
 body.fs-open #lyrics{--lyrics-anchor:.5}
+/* The lyric page is absolutely positioned over the whole box, so padding on the box does nothing:
+   inset the page itself. More room on the screen edge than on the side that faces the artwork. */
+body.fs-open #lyrics #SpicyLyricsPage{left:8cqw!important;width:calc(100% - 12cqw)!important}
+body.fs-open #lyrics-panel.nb-left #lyrics #SpicyLyricsPage{left:4cqw!important;width:calc(100% - 12cqw)!important}
 body.fs-open #fs-close{display:flex;position:absolute;top:max(2.2cqh,14px);right:max(2cqw,16px);z-index:5;width:46px;height:46px;align-items:center;justify-content:center;color:#fff;background:rgba(20,20,24,.45)!important;border:0!important;border-radius:99px!important;padding:0!important;opacity:var(--fs-controls);transition:opacity .6s ease;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 body.fs-open #fs-close svg{width:20px;height:20px}
 body.fs-open:not(.fs-active):not(.fs-hover) #fs-close{pointer-events:none}
