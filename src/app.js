@@ -16,6 +16,8 @@ import { Rhythm, buildMusicHapticScore } from './renderer/haptics/MusicHapticSco
 import { pulseToPattern } from './renderer/haptics/VibrationPatterns.ts';
 import { createNowbar } from './nowbar.js';
 import { createMobilePlayer } from './mobile-player.js';
+import { createFullscreen } from './fullscreen.js';
+import { createGamepadControls } from './gamepad.js';
 
 const $ = id => document.getElementById(id);
 let poller = null;
@@ -125,6 +127,12 @@ let kawarpSourceUrl = '';
 let dynamicBackgroundEnabled = true;
 // Apple's animated covers stream over HLS, which weak PCs struggle with.
 let motionCoversEnabled = true;
+// Chosen once ('computer' or 'console'). A console keeps the covers still: Apple's HLS video does not
+// fit in the memory a console browser gets.
+const DEVICE_KEY = 'lyricthing.deviceClass';
+let deviceClass = '';
+try { const saved = localStorage.getItem(DEVICE_KEY); if (saved === 'computer' || saved === 'console') deviceClass = saved; } catch {}
+const motionAllowed = () => motionCoversEnabled && deviceClass !== 'console';
 try { motionCoversEnabled = localStorage.getItem('lyricthing.motionCovers') !== '0'; } catch {}
 let ambientImageUrl = '';
 const nowbar = createNowbar({
@@ -142,10 +150,36 @@ const mobilePlayer = createMobilePlayer({
   click: id => $(id).click(),
   getPositionMs: () => currentPlaybackSeconds() * 1000,
   getDurationMs: () => trackDurationMs,
-  getMotionEnabled: () => motionCoversEnabled,
+  getMotionEnabled: () => motionAllowed(),
   onStageChange: state => handleStageChange(state),
   onMotionVideo: (video, final) => handlePhoneMotion(video, final),
   openSettings: () => { const d = $('appearance-settings'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+});
+const fullscreenView = createFullscreen({
+  $,
+  getDeviceClass: () => deviceClass,
+  setDeviceClass: value => setDeviceClass(value),
+  suggestConsole: () => (navigator.deviceMemory || 8) <= 2,
+});
+// Lyric timing offset (ms), nudged from the gamepad: positive shows lines sooner, negative later.
+const OFFSET_KEY = 'lyricthing.lyricOffsetMs';
+let lyricOffsetMs = 0;
+try { lyricOffsetMs = Math.max(-2000, Math.min(2000, Number(localStorage.getItem(OFFSET_KEY)) || 0)); } catch {}
+const lyricPositionMs = () => Math.max(0, Math.round(currentPlaybackSeconds() * 1000 + lyricOffsetMs));
+function adjustLyricOffset(delta){
+  lyricOffsetMs = Math.max(-2000, Math.min(2000, lyricOffsetMs + delta));
+  try { localStorage.setItem(OFFSET_KEY, String(lyricOffsetMs)); } catch {}
+  if(lyricOffsetMs === 0) return 'lyric timing: normal';
+  return 'lyric timing: ' + Math.abs(lyricOffsetMs) + ' ms ' + (lyricOffsetMs > 0 ? 'sooner' : 'later');
+}
+createGamepadControls({
+  $,
+  fullscreen: fullscreenView,
+  click: id => $(id).click(),
+  seekTo: position => seekToMs(position),
+  getPositionMs: () => currentPlaybackSeconds() * 1000,
+  getDurationMs: () => trackDurationMs,
+  adjustLyricOffset,
 });
 // What the phone player's big cover hides. While it covers the lyrics there is no point animating
 // them, and while a Canvas covers everything the background shader has nothing to show either.
@@ -446,7 +480,7 @@ async function loadNowbarMotion(fallbackImageUrl=''){
   // On phones the player's shared video does the background too, so leave Kawarp to it.
   if(phoneLayout.matches) return;
   void restoreStaticBackground();
-  if(!motionCoversEnabled) return;
+  if(!motionAllowed()) return;
 
   try{
     const response=await fetch('/api/apple-motion',{credentials:'same-origin'});
@@ -777,11 +811,20 @@ function setDynamicBackgroundEnabled(enabled){
   button.setAttribute('aria-pressed', String(enabled));
   if(enabled && ambientImageUrl) void setAmbientBackground(ambientImageUrl, true);
 }
+function setDeviceClass(value, remember=true){
+  deviceClass = value === 'computer' || value === 'console' ? value : '';
+  if(remember){ try { if(deviceClass) localStorage.setItem(DEVICE_KEY, deviceClass); else localStorage.removeItem(DEVICE_KEY); } catch {} }
+  const select = $('device-class');
+  if(select && select.value !== deviceClass) select.value = deviceClass;
+  setMotionCoversEnabled(motionCoversEnabled, false);
+}
 function setMotionCoversEnabled(enabled, remember=true){
   motionCoversEnabled = enabled;
   if(remember){ try { localStorage.setItem('lyricthing.motionCovers', enabled ? '1' : '0'); } catch {} }
   const button = $('motion-covers-toggle');
-  button.textContent = 'fancy motion covers from apple: ' + (enabled ? 'yes' : 'no fuck off');
+  button.textContent = deviceClass === 'console'
+    ? 'fancy motion covers from apple: off on consoles'
+    : 'fancy motion covers from apple: ' + (enabled ? 'yes' : 'no fuck off');
   button.setAttribute('aria-pressed', String(enabled));
   // Re-run the loader for the current track: it tears the video down when off
   // and fetches the motion cover again when on.
@@ -1113,7 +1156,7 @@ function renderSpicyLyricsWithSelectedRenderer(){
       savedLyricsZoom=lyricsZoom;
       applyLyricsZoom();
       applyOriginalAppearance();
-      originalSpicyEngine.setPosition(Math.round(currentPlaybackSeconds()*1000));
+      originalSpicyEngine.setPosition(lyricPositionMs());
       $('lyrics-meta').textContent+=' · rendered by ✨ le port ✨';
     }catch(error){
       console.error('[Original Spicy renderer failed]',error);
@@ -1435,7 +1478,7 @@ function loadIntoAMLL(){
       isDuet:line.isDuet===true
     };
   });
-  const currentTime=Math.round(currentPlaybackSeconds()*1000);
+  const currentTime=lyricPositionMs();
   amllPlayer.setLyricLines(amllLines,currentTime);
   amllPlayer.setCurrentTime(currentTime,true);
   if(isPlaying) amllPlayer.resume(); else amllPlayer.pause();
@@ -1445,7 +1488,7 @@ function currentPlaybackSeconds(){
 }
 function updateActiveLyric(){
   if(!amllPlayer || $('lyrics-panel').hidden) return;
-  amllPlayer.setCurrentTime(Math.round(currentPlaybackSeconds()*1000));
+  amllPlayer.setCurrentTime(lyricPositionMs());
 }
 let availableDevices = [];
 let selectedDeviceId = '';
@@ -1847,6 +1890,8 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Escape') $('motion-debug-backdrop').classList.remove('open');
 });
 $('motion-covers-toggle').onclick=()=>setMotionCoversEnabled(!motionCoversEnabled);
+$('device-class').value = deviceClass;
+$('device-class').addEventListener('change', () => setDeviceClass($('device-class').value));
 setMotionCoversEnabled(motionCoversEnabled,false);
 $('dynamic-background-toggle').onclick=()=>setDynamicBackgroundEnabled(!dynamicBackgroundEnabled);
 $('refresh-fancy-background').onclick=async()=>{
@@ -1909,14 +1954,14 @@ function animateAMLL(frameTime){
     renderMotionDebug();
   }
   if(lyricRendererMode==='port' && originalSpicyEngine && !lyricsCovered){
-    const position=Math.round(currentPlaybackSeconds()*1000);
+    const position=lyricPositionMs();
     originalSpicyEngine.setPosition(position);
     setOriginalSpicyLyricsTime(position);
     animateOriginalSpicyLyrics(position);
     QueueForceScroll();
   }
   if(amllPlayer){
-    amllPlayer.setCurrentTime(Math.round(currentPlaybackSeconds()*1000));
+    amllPlayer.setCurrentTime(lyricPositionMs());
     renderProgress();
     amllPlayer.update(delta);
   }
