@@ -126,6 +126,12 @@ let kawarpSourceUrl = '';
 let dynamicBackgroundEnabled = true;
 // Apple's animated covers stream over HLS, which weak PCs struggle with.
 let motionCoversEnabled = true;
+// Chosen once ('computer' or 'console'). A console keeps the covers still: Apple's HLS video does not
+// fit in the memory a console browser gets.
+const DEVICE_KEY = 'lyricthing.deviceClass';
+let deviceClass = '';
+try { const saved = localStorage.getItem(DEVICE_KEY); if (saved === 'computer' || saved === 'console') deviceClass = saved; } catch {}
+const motionAllowed = () => motionCoversEnabled && deviceClass !== 'console';
 try { motionCoversEnabled = localStorage.getItem('lyricthing.motionCovers') !== '0'; } catch {}
 let ambientImageUrl = '';
 const nowbar = createNowbar({
@@ -143,12 +149,17 @@ const mobilePlayer = createMobilePlayer({
   click: id => $(id).click(),
   getPositionMs: () => currentPlaybackSeconds() * 1000,
   getDurationMs: () => trackDurationMs,
-  getMotionEnabled: () => motionCoversEnabled,
+  getMotionEnabled: () => motionAllowed(),
   onStageChange: state => handleStageChange(state),
   onMotionVideo: (video, final) => handlePhoneMotion(video, final),
   openSettings: () => { const d = $('appearance-settings'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
 });
-const fullscreenView = createFullscreen({ $ });
+const fullscreenView = createFullscreen({
+  $,
+  getDeviceClass: () => deviceClass,
+  setDeviceClass: value => setDeviceClass(value),
+  suggestConsole: () => (navigator.deviceMemory || 8) <= 2,
+});
 // What the phone player's big cover hides. While it covers the lyrics there is no point animating
 // them, and while a Canvas covers everything the background shader has nothing to show either.
 // On phones the player owns the only motion video, shared by Kawarp and the big cover, so the
@@ -448,7 +459,7 @@ async function loadNowbarMotion(fallbackImageUrl=''){
   // On phones the player's shared video does the background too, so leave Kawarp to it.
   if(phoneLayout.matches) return;
   void restoreStaticBackground();
-  if(!motionCoversEnabled) return;
+  if(!motionAllowed()) return;
 
   try{
     const response=await fetch('/api/apple-motion',{credentials:'same-origin'});
@@ -779,11 +790,20 @@ function setDynamicBackgroundEnabled(enabled){
   button.setAttribute('aria-pressed', String(enabled));
   if(enabled && ambientImageUrl) void setAmbientBackground(ambientImageUrl, true);
 }
+function setDeviceClass(value, remember=true){
+  deviceClass = value === 'computer' || value === 'console' ? value : '';
+  if(remember){ try { if(deviceClass) localStorage.setItem(DEVICE_KEY, deviceClass); else localStorage.removeItem(DEVICE_KEY); } catch {} }
+  const select = $('device-class');
+  if(select && select.value !== deviceClass) select.value = deviceClass;
+  setMotionCoversEnabled(motionCoversEnabled, false);
+}
 function setMotionCoversEnabled(enabled, remember=true){
   motionCoversEnabled = enabled;
   if(remember){ try { localStorage.setItem('lyricthing.motionCovers', enabled ? '1' : '0'); } catch {} }
   const button = $('motion-covers-toggle');
-  button.textContent = 'fancy motion covers from apple: ' + (enabled ? 'yes' : 'no fuck off');
+  button.textContent = deviceClass === 'console'
+    ? 'fancy motion covers from apple: off on consoles'
+    : 'fancy motion covers from apple: ' + (enabled ? 'yes' : 'no fuck off');
   button.setAttribute('aria-pressed', String(enabled));
   // Re-run the loader for the current track: it tears the video down when off
   // and fetches the motion cover again when on.
@@ -1849,6 +1869,8 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Escape') $('motion-debug-backdrop').classList.remove('open');
 });
 $('motion-covers-toggle').onclick=()=>setMotionCoversEnabled(!motionCoversEnabled);
+$('device-class').value = deviceClass;
+$('device-class').addEventListener('change', () => setDeviceClass($('device-class').value));
 setMotionCoversEnabled(motionCoversEnabled,false);
 $('dynamic-background-toggle').onclick=()=>setDynamicBackgroundEnabled(!dynamicBackgroundEnabled);
 $('refresh-fancy-background').onclick=async()=>{

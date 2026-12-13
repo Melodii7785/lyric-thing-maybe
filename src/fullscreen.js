@@ -6,7 +6,7 @@ const IDLE_MS = 750; // controls fade this long after the pointer stops, unless 
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
 export function createFullscreen(deps) {
-  const { $, onChange } = deps;
+  const { $, onChange, getDeviceClass, setDeviceClass, suggestConsole } = deps;
   const body = document.body;
   const media = $('nowbar').querySelector('.nb-media');
   let isOpen = false;
@@ -56,7 +56,39 @@ export function createFullscreen(deps) {
     try { wakeLock?.release(); } catch { /* already released */ }
     wakeLock = null;
   }
+  // The first time, ask what the page is running on. Answered once, changeable in the settings.
+  function askDevice() {
+    return new Promise(resolve => {
+      const dialog = $('fs-device');
+      const computer = $('fs-device-computer');
+      const consoleBtn = $('fs-device-console');
+      const finish = value => {
+        dialog.hidden = true;
+        document.removeEventListener('keydown', onKey, true);
+        computer.onclick = consoleBtn.onclick = null;
+        resolve(value);
+      };
+      function onKey(event) {
+        if (event.key === 'Escape') { event.stopPropagation(); finish(''); return; }
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          (document.activeElement === computer ? consoleBtn : computer).focus();
+        }
+      }
+      computer.onclick = () => finish('computer');
+      consoleBtn.onclick = () => finish('console');
+      document.addEventListener('keydown', onKey, true);
+      dialog.hidden = false;
+      (suggestConsole?.() ? consoleBtn : computer).focus();
+    });
+  }
   async function open() {
+    if (isOpen) return;
+    if (!getDeviceClass?.()) {
+      const answer = await askDevice();
+      if (!answer) return;
+      setDeviceClass?.(answer);
+    }
     if (isOpen) return;
     isOpen = true;
     body.classList.add('fs-open');
