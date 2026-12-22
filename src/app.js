@@ -396,7 +396,7 @@ async function getKawarp(){
           blurPasses: 6,
           animationSpeed: 1.0,
           transitionDuration: 1000,
-          saturation: 3.0,
+          saturation: 2.5,
           tintColor: [40 / 255, 40 / 255, 60 / 255],
           tintIntensity: 0.0,
           ditherStrength: 0.0,
